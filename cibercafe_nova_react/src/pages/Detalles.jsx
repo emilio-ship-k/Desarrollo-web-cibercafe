@@ -1,12 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  armarDescripcion,
+  obtenerFichaComputador,
+  reportarIncidencia,
+  resolverIncidencia,
+  separarDescripcion,
+} from '../servicios/incidencias';
 import '../css/Detalles.css';
 
-function Detalles({ equipo, cambiarEstadoPc }) {
-  const [nuevoEstado, setNuevoEstado] = useState(equipo ? equipo.estado : 'Disponible');
-  const [nuevoMotivo, setNuevoMotivo] = useState('');
+const FECHA = { dateStyle: 'short', timeStyle: 'short' };
+const HORA = { hour: '2-digit', minute: '2-digit', hour12: false };
+
+function textoReserva(reserva) {
+  if (!reserva) return 'Sin reservas programadas';
+  const inicio = new Date(reserva.inicio);
+  const fin = new Date(reserva.fin);
+  return `${reserva.cliente?.nombre ?? 'Cliente'} - ${inicio.toLocaleDateString('es-CL')} ${inicio.toLocaleTimeString('es-CL', HORA)} a ${fin.toLocaleTimeString('es-CL', HORA)}`;
+}
+
+function Detalles({ equipo, recargar }) {
+  const [ficha, setFicha] = useState(null);
+  const [recargaFicha, setRecargaFicha] = useState(0);
+  const [errorFicha, setErrorFicha] = useState('');
+
+  const [mostrarFormulario, setMostrarFormulario] = useState(false);
+  const [tipo, setTipo] = useState('Hardware');
+  const [prioridad, setPrioridad] = useState('Media');
+  const [descripcion, setDescripcion] = useState('');
+  const [resolviendoId, setResolviendoId] = useState(null);
+  const [resolucion, setResolucion] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const [errorTexto, setErrorTexto] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
+
+  const equipoId = equipo?._id;
+
+  useEffect(() => {
+    if (!equipoId) return;
+    let activo = true;
+    obtenerFichaComputador(equipoId)
+      .then((datos) => {
+        if (!activo) return;
+        setFicha({ id: equipoId, ...datos });
+        setErrorFicha('');
+      })
+      .catch((error) => activo && setErrorFicha(error.message));
+    return () => {
+      activo = false;
+    };
+  }, [equipoId, recargaFicha]);
 
   if (!equipo) {
     return (
@@ -17,6 +60,9 @@ function Detalles({ equipo, cambiarEstadoPc }) {
     );
   }
 
+  const fichaActual = ficha?.id === equipoId ? ficha : null;
+  const abiertas = fichaActual?.incidenciasAbiertas ?? [];
+
   const obtenerColorBadge = () => {
     if (equipo.estado === 'Disponible') return 'estado-badge disponible-det';
     if (equipo.estado === 'En_uso') return 'estado-badge uso';
@@ -24,18 +70,57 @@ function Detalles({ equipo, cambiarEstadoPc }) {
     return 'estado-badge fuera-servicio-det';
   };
 
-  const manejarGuardar = (e) => {
-    e.preventDefault();
+  const refrescar = () => {
+    setRecargaFicha((n) => n + 1);
+    recargar?.();
+  };
 
-    if (!nuevoMotivo.trim() || nuevoMotivo.trim().length < 5) {
-      setErrorTexto('Por favor ingresa un motivo claro (mínimo 5 caracteres).');
+  const manejarReporte = async (e) => {
+    e.preventDefault();
+    setMensajeExito('');
+
+    if (descripcion.trim().length < 8) {
+      setErrorTexto('La descripción del problema debe tener al menos 8 caracteres.');
       return;
     }
 
-    cambiarEstadoPc(equipo, nuevoEstado, nuevoMotivo.trim());
+    setEnviando(true);
     setErrorTexto('');
-    setMensajeExito(`Estado de ${equipo.id} (${equipo.sala}) actualizado a "${nuevoEstado.replace('_', ' ')}".`);
-    setNuevoMotivo('');
+    try {
+      const { estadoComputador } = await reportarIncidencia({
+        computador: equipoId,
+        descripcion: armarDescripcion(tipo, prioridad, descripcion),
+      });
+      setMensajeExito(
+        estadoComputador === 'En_uso'
+          ? `Incidencia reportada en ${equipo.id}. Está en uso: quedará fuera de servicio al cerrar la sesión.`
+          : `Incidencia reportada en ${equipo.id}. El equipo se marcó como Fuera de servicio.`
+      );
+      setDescripcion('');
+      setMostrarFormulario(false);
+      refrescar();
+    } catch (error) {
+      setErrorTexto(error.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const manejarResolucion = async (incidencia) => {
+    setMensajeExito('');
+    setEnviando(true);
+    setErrorTexto('');
+    try {
+      await resolverIncidencia(incidencia._id, resolucion.trim());
+      setMensajeExito(`Incidencia de ${equipo.id} resuelta.`);
+      setResolviendoId(null);
+      setResolucion('');
+      refrescar();
+    } catch (error) {
+      setErrorTexto(error.message);
+    } finally {
+      setEnviando(false);
+    }
   };
 
   return (
@@ -61,7 +146,7 @@ function Detalles({ equipo, cambiarEstadoPc }) {
           <dd className="text-muted">{equipo.sesionActual}</dd>
 
           <dt>Reserva Próxima</dt>
-          <dd>{equipo.reservaProxima}</dd>
+          <dd>{fichaActual ? textoReserva(fichaActual.reservaProxima) : 'Cargando...'}</dd>
 
           <dt>Tarifa Aplicada</dt>
           <dd className="fw-semibold text-primary">{equipo.tarifa}</dd>
@@ -71,53 +156,136 @@ function Detalles({ equipo, cambiarEstadoPc }) {
         </dl>
 
         {mensajeExito && (
-          <div className="alert alert-success py-2 px-3 small fw-bold mb-3">
-            {mensajeExito}
-          </div>
+          <div className="alert alert-success py-2 px-3 small fw-bold mb-3">{mensajeExito}</div>
         )}
 
-        {errorTexto && (
-          <div className="alert alert-danger py-2 px-3 small fw-bold mb-3">
-            {errorTexto}
-          </div>
+        {(errorTexto || errorFicha) && (
+          <div className="alert alert-danger py-2 px-3 small fw-bold mb-3">{errorTexto || errorFicha}</div>
         )}
 
         <section className="alerta-detalle">
-          <h5 className="fw-bold mb-2">Cambiar Estado Operativo</h5>
-          <form onSubmit={manejarGuardar}>
-            <div className="row g-2 align-items-center mb-2">
-              <div className="col-12 col-md-4">
-                <label className="small fw-bold mb-1 d-block">Nuevo Estado:</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={nuevoEstado}
-                  onChange={(e) => setNuevoEstado(e.target.value)}
+          <h5 className="fw-bold mb-2">Incidencias del equipo</h5>
+
+          {abiertas.length === 0 ? (
+            <p className="small text-muted mb-3">No hay incidencias abiertas en este equipo.</p>
+          ) : (
+            <ul className="list-unstyled mb-3">
+              {abiertas.map((inc) => {
+                const { tipo: tipoInc, prioridad: prioridadInc, texto } = separarDescripcion(inc.descripcion);
+                return (
+                  <li key={inc._id} className="border rounded p-2 mb-2 bg-white">
+                    <div className="d-flex justify-content-between align-items-start gap-2">
+                      <div>
+                        <div className="fw-semibold">{texto}</div>
+                        <div className="small text-muted">
+                          {tipoInc} - {prioridadInc} - {new Date(inc.createdAt).toLocaleString('es-CL', FECHA)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-success fw-bold"
+                        disabled={resolviendoId === inc._id}
+                        onClick={() => {
+                          setResolviendoId(inc._id);
+                          setResolucion('');
+                        }}
+                      >
+                        Reparado
+                      </button>
+                    </div>
+
+                    {resolviendoId === inc._id && (
+                      <div className="d-flex gap-2 mt-2">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="¿Qué se hizo para repararlo?"
+                          value={resolucion}
+                          onChange={(e) => setResolucion(e.target.value)}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success fw-bold"
+                          disabled={enviando || !resolucion.trim()}
+                          onClick={() => manejarResolucion(inc)}
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary"
+                          onClick={() => setResolviendoId(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {mostrarFormulario ? (
+            <form onSubmit={manejarReporte}>
+              <div className="row g-2 mb-2">
+                <div className="col-6 col-md-4">
+                  <label className="small fw-bold mb-1 d-block">Tipo:</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={tipo}
+                    onChange={(e) => setTipo(e.target.value)}
+                  >
+                    <option value="Hardware">Hardware / Monitor</option>
+                    <option value="Periféricos">Periféricos / Audio</option>
+                    <option value="Software">Software / Sistema</option>
+                    <option value="Red">Conectividad / Red</option>
+                  </select>
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="small fw-bold mb-1 d-block">Prioridad:</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={prioridad}
+                    onChange={(e) => setPrioridad(e.target.value)}
+                  >
+                    <option value="Baja">Baja</option>
+                    <option value="Media">Media</option>
+                    <option value="Alta">Alta</option>
+                  </select>
+                </div>
+                <div className="col-12 col-md-5">
+                  <label className="small fw-bold mb-1 d-block">Detalle del fallo:</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Ej: Teclado con teclas sin respuesta..."
+                    value={descripcion}
+                    onChange={(e) => setDescripcion(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() => setMostrarFormulario(false)}
                 >
-                  <option value="Disponible">Disponible</option>
-                  <option value="En_uso">En uso</option>
-                  <option value="Reservado">Reservado</option>
-                  <option value="Fuera_de_servicio">Fuera de servicio</option>
-                </select>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn-op peligro" disabled={enviando}>
+                  {enviando ? 'Reportando...' : 'Reportar Incidencia'}
+                </button>
               </div>
-
-              <div className="col-12 col-md-8">
-                <label className="small fw-bold mb-1 d-block">Motivo obligatorio:</label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="Ej: Revisión técnica de periféricos..."
-                  value={nuevoMotivo}
-                  onChange={(e) => setNuevoMotivo(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="d-flex justify-content-end mt-3">
-              <button type="submit" className="btn-op peligro">
-                Confirmar Cambio de Estado
+            </form>
+          ) : (
+            <div className="d-flex justify-content-end">
+              <button type="button" className="btn-op peligro" onClick={() => setMostrarFormulario(true)}>
+                Reportar Incidencia
               </button>
             </div>
-          </form>
+          )}
         </section>
       </article>
     </main>

@@ -1,95 +1,91 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import TablaIncidencias from '../components/TablaIncidencias';
+import {
+  armarDescripcion,
+  obtenerIncidencias,
+  reportarIncidencia,
+  resolverIncidencia,
+} from '../servicios/incidencias';
 import '../css/Sesiones.css';
 
-function Incidencias({ listaPcs = [], cambiarEstadoPc }) {
-  // Incidencias iniciales que coinciden con Operativos (PC-05 y PC-22)
-  const [incidencias, setIncidencias] = useState([
-    {
-      id: 1,
-      puesto: 'Pc 05 (General)',
-      pcId: 'PC-05',
-      pcSala: 'Sala general',
-      tipo: 'Hardware',
-      prioridad: 'Alta',
-      descripcion: 'Falla en tarjeta gráfica. Equipo bloqueado temporalmente.',
-      estado: 'Abierta'
-    },
-    {
-      id: 2,
-      puesto: 'Pc 22 (Grupos)',
-      pcId: 'PC-22',
-      pcSala: 'Sala grupos',
-      tipo: 'Periféricos',
-      prioridad: 'Media',
-      descripcion: 'Teclado mecánico con tecla espaciadora bloqueada. Requiere cambio de repuesto.',
-      estado: 'Abierta'
-    }
-  ]);
+function Incidencias({ listaPcs = [], recargar }) {
+  const [incidencias, setIncidencias] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorLista, setErrorLista] = useState('');
+  const [recarga, setRecarga] = useState(0);
 
-  // Selección inicial con formato "sala|id"
-  const pcInicial = listaPcs.length > 0 ? `${listaPcs[0].sala}|${listaPcs[0].id}` : 'Sala general|PC-01';
-  const [puestoVal, setPuestoVal] = useState(pcInicial);
+  const [computadorId, setComputadorId] = useState('');
   const [tipo, setTipo] = useState('Hardware');
   const [prioridad, setPrioridad] = useState('Media');
   const [descripcion, setDescripcion] = useState('');
   const [errorValidacion, setErrorValidacion] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
+  const [enviando, setEnviando] = useState(false);
 
-  const registrarIncidencia = (e) => {
+  useEffect(() => {
+    let activo = true;
+    obtenerIncidencias()
+      .then((datos) => {
+        if (!activo) return;
+        setIncidencias(datos);
+        setErrorLista('');
+      })
+      .catch((error) => activo && setErrorLista(error.message))
+      .finally(() => activo && setCargando(false));
+    return () => {
+      activo = false;
+    };
+  }, [recarga]);
+
+  const registrarIncidencia = async (e) => {
     e.preventDefault();
+    setMensajeExito('');
 
-    if (!descripcion.trim() || descripcion.trim().length < 8) {
+    if (!computadorId) {
+      setErrorValidacion('Selecciona el puesto afectado.');
+      return;
+    }
+    if (descripcion.trim().length < 8) {
       setErrorValidacion('La descripción del problema debe tener al menos 8 caracteres.');
       return;
     }
 
-    const [sala, id] = puestoVal.split('|');
-    const pcSeleccionado = listaPcs.find((pc) => pc.id === id && pc.sala === sala);
-
-    const nombrePuesto = pcSeleccionado ? pcSeleccionado.nombre : id;
-
-    const nueva = {
-      id: Date.now(),
-      puesto: nombrePuesto,
-      pcId: id,
-      pcSala: sala,
-      tipo,
-      prioridad,
-      descripcion: descripcion.trim(),
-      estado: 'Abierta'
-    };
-
-    setIncidencias([nueva, ...incidencias]);
-    setDescripcion('');
+    setEnviando(true);
     setErrorValidacion('');
-
-    if (cambiarEstadoPc) {
-      cambiarEstadoPc({ id, sala }, 'Fuera_de_servicio', descripcion.trim());
+    try {
+      const { estadoComputador } = await reportarIncidencia({
+        computador: computadorId,
+        descripcion: armarDescripcion(tipo, prioridad, descripcion),
+      });
+      const nombre = listaPcs.find((p) => p._id === computadorId)?.nombre ?? 'el puesto';
+      setMensajeExito(
+        estadoComputador === 'En_uso'
+          ? `Incidencia reportada en ${nombre}. Está en uso: quedará fuera de servicio al cerrar la sesión.`
+          : `Incidencia reportada en ${nombre}. El equipo se marcó como Fuera de servicio.`
+      );
+      setDescripcion('');
+      setComputadorId('');
+      setRecarga((n) => n + 1);
+      recargar?.();
+    } catch (error) {
+      setErrorValidacion(error.message);
+    } finally {
+      setEnviando(false);
     }
-
-    setMensajeExito(`Incidencia reportada en ${nueva.puesto}. El equipo se marcó como Fuera de servicio.`);
   };
 
-  const marcarResuelta = (idIncidencia) => {
-    const incidencia = incidencias.find((inc) => inc.id === idIncidencia);
-
-    setIncidencias(
-      incidencias.map((inc) =>
-        inc.id === idIncidencia ? { ...inc, estado: 'Resuelta' } : inc
-      )
-    );
-
-    if (incidencia) {
-      if (cambiarEstadoPc) {
-        cambiarEstadoPc(
-          { id: incidencia.pcId, sala: incidencia.pcSala },
-          'Disponible',
-          'Equipo libre y operativo'
-        );
-      }
-      setMensajeExito(`Incidencia de ${incidencia.puesto} resuelta. El equipo vuelve a estar Disponible.`);
+  const marcarResuelta = async (incidencia, resolucion) => {
+    setMensajeExito('');
+    setErrorValidacion('');
+    try {
+      await resolverIncidencia(incidencia._id, resolucion);
+      setMensajeExito(`Incidencia de ${incidencia.computador?.nombre ?? 'el puesto'} resuelta.`);
+      setRecarga((n) => n + 1);
+      recargar?.();
+    } catch (error) {
+      setErrorValidacion(error.message);
+      throw error;
     }
   };
 
@@ -113,14 +109,10 @@ function Incidencias({ listaPcs = [], cambiarEstadoPc }) {
       )}
 
       <div className="tarjeta-sesion">
-        <div className="tarjeta-sesion-header">
-          Reportar Nueva Falla
-        </div>
+        <div className="tarjeta-sesion-header">Reportar Nueva Falla</div>
         <div className="p-3">
           {errorValidacion && (
-            <div className="alert alert-danger py-2 px-3 small fw-semibold mb-3">
-              {errorValidacion}
-            </div>
+            <div className="alert alert-danger py-2 px-3 small fw-semibold mb-3">{errorValidacion}</div>
           )}
           <form onSubmit={registrarIncidencia}>
             <div className="row g-3 align-items-end">
@@ -128,18 +120,15 @@ function Incidencias({ listaPcs = [], cambiarEstadoPc }) {
                 <label className="form-label small fw-bold mb-1">Puesto afectado:</label>
                 <select
                   className="form-select form-select-sm"
-                  value={puestoVal}
-                  onChange={(e) => setPuestoVal(e.target.value)}
+                  value={computadorId}
+                  onChange={(e) => setComputadorId(e.target.value)}
                 >
-                  {listaPcs.length > 0 ? (
-                    listaPcs.map((pc) => (
-                      <option key={`${pc.sala}|${pc.id}`} value={`${pc.sala}|${pc.id}`}>
-                        {pc.nombre} - {pc.estado.replace('_', ' ')}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="Sala general|PC-01">Pc 01 (General) - Disponible</option>
-                  )}
+                  <option value="">Selecciona un puesto</option>
+                  {listaPcs.map((pc) => (
+                    <option key={pc._id} value={pc._id}>
+                      {pc.nombre} - {pc.estado.replace('_', ' ')}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -182,8 +171,8 @@ function Incidencias({ listaPcs = [], cambiarEstadoPc }) {
               </div>
 
               <div className="col-12 d-flex justify-content-end">
-                <button type="submit" className="btn btn-danger btn-sm fw-bold px-4">
-                  Reportar Incidencia
+                <button type="submit" className="btn btn-danger btn-sm fw-bold px-4" disabled={enviando}>
+                  {enviando ? 'Reportando...' : 'Reportar Incidencia'}
                 </button>
               </div>
             </div>
@@ -191,7 +180,13 @@ function Incidencias({ listaPcs = [], cambiarEstadoPc }) {
         </div>
       </div>
 
-      <TablaIncidencias incidencias={incidencias} onResolver={marcarResuelta} />
+      {cargando ? (
+        <p>Cargando incidencias...</p>
+      ) : errorLista ? (
+        <div className="alert alert-danger">{errorLista}</div>
+      ) : (
+        <TablaIncidencias incidencias={incidencias} onResolver={marcarResuelta} />
+      )}
     </main>
   );
 }

@@ -67,16 +67,6 @@ function App() {
     }));
   }, [pcsApi, tarifas, usuario]);
 
-  const cambiarEstadoPc = (pcObjetivo, nuevoEstado, nuevoMotivo) => {
-    setPcsApi((prev) =>
-      prev.map((pc) =>
-        pc.id === pcObjetivo.id && pc.sala === pcObjetivo.sala
-          ? { ...pc, estado: nuevoEstado, motivo: nuevoMotivo || pc.motivo }
-          : pc
-      )
-    );
-  };
-
   const equipoSeleccionado =
     (pcActual && listaPcs.find((pc) => pc.id === pcActual.id && pc.sala === pcActual.sala)) || listaPcs[0];
 
@@ -115,7 +105,7 @@ function App() {
 
         <Route path="/detalles" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
-            <Detalles equipo={equipoSeleccionado} cambiarEstadoPc={cambiarEstadoPc} />
+            <Detalles equipo={equipoSeleccionado} recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
 
@@ -128,7 +118,7 @@ function App() {
 
         <Route path="/incidencias" element={
           <ProtecionRutas rolesPermitidos={['operador']}>
-            <Incidencias listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} />
+            <Incidencias listaPcs={listaPcs} recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
 
