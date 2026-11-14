@@ -102,12 +102,30 @@ function Navbar({ usuario, setUsuario }) {
 
           <div className="collapse navbar-collapse" id="menuNova">
             <div className="navbar-nav mx-auto encab text-center my-2 my-md-0">
-              <NavLink className="nav-link" to="/" title="inicio">Inicio</NavLink>
-              <NavLink className="nav-link" to="/panel" title="Operativos">Operativos</NavLink>
-              <NavLink className="nav-link" to="/salas" title="Salas">Salas</NavLink>
-              <NavLink className="nav-link" to="/sesiones" title="Sesiones">Sesiones</NavLink>
-              <NavLink className="nav-link" to="/reservas" title="Reservas">Reservas</NavLink>
-              <NavLink className="nav-link" to="/incidencias" title="Incidencias">Incidencias</NavLink>
+           
+            <Link to="/" className="nav-link">Inicio</Link>
+            <Link to="/salas" className="nav-link">Salas y Puestos</Link>
+
+           
+            {usuario && usuario.rol === 'cliente' && (
+            <Link to="/reservas" className="nav-link">Reservar Puesto</Link>
+            )}
+
+            
+            {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
+            <>
+            <Link to="/panel" className="nav-link">Panel Operativo</Link>
+            <Link to="/detalles" className="nav-link">Detalle PC</Link>
+            </>
+            )}
+
+            
+            {usuario && usuario.rol === 'operador' && (
+             <>
+            <Link to="/sesiones" className="nav-link">Gestionar Sesión</Link>
+            <Link to="/incidencias" className="nav-link">Reportar Incidencia</Link>
+            </>
+            )}
             </div>
 
             <div className="d-flex justify-content-center align-items-center">

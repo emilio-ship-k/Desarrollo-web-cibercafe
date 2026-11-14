@@ -9,7 +9,7 @@ import Detalles from './pages/Detalles';
 import Sesiones from './pages/Sesiones';
 import Incidencias from './pages/Incidencias';
 import Reservas from './pages/Reservas';
-
+import ProtecionRutas from './components/ProtecionRutas';
 function App() {
   const [usuario, setUsuario] = useState(null);
   const [pcActual, setPcActual] = useState({ id: 'PC-01', sala: 'Sala general' });
