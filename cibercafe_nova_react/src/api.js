@@ -5,6 +5,9 @@ export const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 const CLAVE_TOKEN = 'token';
 
+// Evento que avisa a la app que la sesión ya no es válida (token vencido o cuenta desactivada)
+export const EVENTO_SESION_EXPIRADA = 'sesion-expirada';
+
 export const guardarToken = (token) => localStorage.setItem(CLAVE_TOKEN, token);
 export const obtenerToken = () => localStorage.getItem(CLAVE_TOKEN);
 export const borrarToken = () => localStorage.removeItem(CLAVE_TOKEN);
@@ -46,6 +49,11 @@ export async function api(ruta, { metodo = 'GET', cuerpo, params } = {}) {
 
   const datos = await respuesta.json().catch(() => null);
   if (!respuesta.ok) {
+    // 401 con token guardado = sesión vencida. El login fallido (credenciales malas) no cuenta.
+    if (respuesta.status === 401 && token && !ruta.startsWith('/auth/login')) {
+      borrarToken();
+      window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
+    }
     throw new ErrorApi(datos?.mensaje || 'Error en la API', respuesta.status, datos);
   }
   return datos;

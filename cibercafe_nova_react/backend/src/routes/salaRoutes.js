@@ -4,11 +4,12 @@ import { autenticar, requiereRol } from '../middleware/auth.js';
 
 const router = Router();
 
-// Todas las rutas de salas exigen sesión iniciada
+// Público: el visitante también ve el mapa de salas
+router.get('/', listarSalas);
+
+// Desde aquí en adelante se exige sesión iniciada
 router.use(autenticar);
 
-// cualquier rol
-router.get('/', listarSalas);
 // solo administrador
 router.post('/', requiereRol('administrador'), crearSala);
 router.put('/:id', requiereRol('administrador'), editarSala); 

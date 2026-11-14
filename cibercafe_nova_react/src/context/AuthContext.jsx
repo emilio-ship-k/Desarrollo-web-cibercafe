@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, guardarToken, borrarToken, obtenerToken } from '../api';
+import { api, guardarToken, borrarToken, obtenerToken, EVENTO_SESION_EXPIRADA } from '../api';
 import { AuthContext } from './authContexto';
 
 // Guarda quién tiene la sesión iniciada y ofrece iniciarSesion, registrar y cerrarSesion a toda la app
@@ -33,6 +33,13 @@ export function AuthProvider({ children }) {
     return () => {
       activo = false;
     };
+  }, []);
+
+  // Si cualquier llamada recibe 401 con la página abierta, se cierra la sesión sola
+  useEffect(() => {
+    const alExpirar = () => setUsuario(null);
+    window.addEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
   }, []);
 
   // Lanza ErrorApi si falla (401 credenciales, 403 desactivada, 423 bloqueada): quien llama muestra el mensaje

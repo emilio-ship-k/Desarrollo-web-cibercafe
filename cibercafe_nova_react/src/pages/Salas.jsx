@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import '../css/Salas.css';
 import Modal_Reserva from '../components/Modal_reserva';
+import { useAuth } from '../context/authContexto';
 
-const SALAS = ['Sala general', 'Sala gaming', 'Sala grupos'];
-
-function Salas({ listaPcs, cambiarEstadoPc, setPcActual }) {
+function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
+  const { usuario } = useAuth();
+  const puedeVerDetalle = usuario?.rol === 'operador' || usuario?.rol === 'administrador';
   const [pcSeleccionado, setPcSeleccionado] = useState(null);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
@@ -30,11 +31,9 @@ function Salas({ listaPcs, cambiarEstadoPc, setPcActual }) {
     setPcSeleccionado(pc);
   };
 
-  // Confirmar reserva desde el modal recibiendo fecha y hora
-  const guardarReserva = (pc, fecha, horaInicio, horaFin) => {
-    const nuevoMotivo = `Reserva programada para el ${fecha} de ${horaInicio} a ${horaFin}`;
-    cambiarEstadoPc(pc, 'Reservado', nuevoMotivo);
-    alert(`¡Reserva exitosa para el ${pc.id} (${pc.sala})!`);
+  // Pendiente: conectar con la API de reservas
+  const guardarReserva = (pc) => {
+    alert(`La reserva del ${pc.id} aún no está disponible. Intenta más tarde.`);
     setPcSeleccionado(null);
   };
 
@@ -61,8 +60,8 @@ function Salas({ listaPcs, cambiarEstadoPc, setPcActual }) {
 
           <select value={filtroSala} onChange={(e) => setFiltroSala(e.target.value)}>
             <option value="todas">Todas las salas</option>
-            {SALAS.map((sala) => (
-              <option key={sala} value={sala}>{sala}</option>
+            {salas.map((sala) => (
+              <option key={sala._id} value={sala.nombre}>{sala.nombre}</option>
             ))}
           </select>
 
@@ -76,15 +75,24 @@ function Salas({ listaPcs, cambiarEstadoPc, setPcActual }) {
       </div>
 
       {/* Grilla dividida por sala */}
-      {pcsFiltrados.length === 0 ? (
+      {cargando ? (
+        <p>Cargando salas y puestos...</p>
+      ) : error ? (
+        <div className="alert alert-danger">
+          {error}{' '}
+          <button type="button" className="btn btn-sm btn-outline-danger ms-2" onClick={recargar}>
+            Reintentar
+          </button>
+        </div>
+      ) : pcsFiltrados.length === 0 ? (
         <p>No se encontraron PCs con esos criterios.</p>
       ) : (
-        SALAS.map((sala) => {
+        salas.map(({ _id, nombre: sala }) => {
           const pcsDeSala = pcsFiltrados.filter((pc) => pc.sala === sala);
           if (pcsDeSala.length === 0) return null;
 
           return (
-            <section key={sala} className="sala-bloque">
+            <section key={_id} className="sala-bloque">
               <h3>{sala}</h3>
               <div className="grilla-pcs">
                 {pcsDeSala.map((pc) => (
@@ -98,13 +106,16 @@ function Salas({ listaPcs, cambiarEstadoPc, setPcActual }) {
                       {pc.id}
                     </div>
 
-                    <Link
-                      to="/detalles"
-                      className="link-detalle-puesto"
-                      onClick={() => abrirDetalles(pc)}
-                    >
-                      Ver detalle
-                    </Link>
+                    {/* La ficha técnica es solo para operador y administrador */}
+                    {puedeVerDetalle && (
+                      <Link
+                        to="/detalles"
+                        className="link-detalle-puesto"
+                        onClick={() => abrirDetalles(pc)}
+                      >
+                        Ver detalle
+                      </Link>
+                    )}
                   </div>
                 ))}
               </div>

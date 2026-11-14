@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -11,59 +11,70 @@ import Incidencias from './pages/Incidencias';
 import Reservas from './pages/Reservas';
 import Registro from './pages/Registro';
 import ProtecionRutas from './components/ProtecionRutas';
+import { useAuth } from './context/authContexto';
+import { obtenerSalas, obtenerComputadores, obtenerTarifas } from './servicios/puestos';
+
 function App() {
-  const [pcActual, setPcActual] = useState({ id: 'PC-01', sala: 'Sala general' });
-  const [listaPcs, setListaPcs] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const { usuario } = useAuth();
+  const [pcActual, setPcActual] = useState(null);
+  const [salas, setSalas] = useState([]);
+  const [pcsApi, setPcsApi] = useState([]);
+  const [tarifas, setTarifas] = useState({});
+  const [cargandoPuestos, setCargandoPuestos] = useState(true);
+  const [errorPuestos, setErrorPuestos] = useState('');
+  const [intento, setIntento] = useState(0); // sube cada vez que se pide recargar
 
+  // Salas y computadores son públicos: se cargan al abrir la página, haya o no sesión
   useEffect(() => {
-    const fetchComputadores = async () => {
-      try {
-        const respuesta = await fetch('http://localhost:4000/api/computadores');
-        if (!respuesta.ok) throw new Error('Error al obtener datos del servidor');
-        
-        const datos = await respuesta.json();
-
-        const pcsFormateados = datos.map(pc => ({
-          _id: pc._id,                
-          id: pc.codigo,              
-          sala: pc.sala ? pc.sala.nombre : 'Sala general', 
-          nombre: pc.nombre,
-          estado: pc.estado,
-          motivo: pc.motivo,
-          hardware: pc.hardware || 'Sin información detallada',
-          sesionActual: 'Sin sesión activa',
-          reservaProxima: 'Sin reservas programadas',
-          tarifa: pc.tipoPuesto === 'general' ? '$2.500 / hora' : '$3.500 / hora'
-        }));
-
-        setListaPcs(pcsFormateados);
-      } catch (error) {
-        console.error('Error de conexión a la API:', error);
-      } finally {
-        setCargando(false);
-      }
+    let activo = true;
+    Promise.all([obtenerSalas(), obtenerComputadores()])
+      .then(([salasApi, pcs]) => {
+        if (!activo) return;
+        setSalas(salasApi);
+        setPcsApi(pcs);
+        setErrorPuestos('');
+      })
+      .catch((error) => {
+        if (activo) setErrorPuestos(error.message);
+      })
+      .finally(() => {
+        if (activo) setCargandoPuestos(false);
+      });
+    return () => {
+      activo = false;
     };
+  }, [intento]);
 
-    fetchComputadores();
-  }, []);
+  // Botón "Reintentar" de la página de salas: vuelve a ejecutar la carga de arriba
+  const recargarPuestos = () => {
+    setCargandoPuestos(true);
+    setIntento((n) => n + 1);
+  };
 
-  const cambiarEstadoPc = async (pcObjetivo, nuevoEstado, nuevoMotivo) => {
-    const equipo = listaPcs.find(pc => pc.id === pcObjetivo.id && pc.sala === pcObjetivo.sala);
+  // Las tarifas se piden solo con sesión iniciada (el backend las exige)
+  useEffect(() => {
+    if (!usuario) return;
+    obtenerTarifas()
+      .then(setTarifas)
+      .catch((error) => console.error('No se pudieron cargar las tarifas:', error.message));
+  }, [usuario]);
 
-    if (equipo && equipo._id) {
-      try {
-        await fetch(`http://localhost:4000/api/computadores/${equipo._id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ estado: nuevoEstado, motivo: nuevoMotivo || equipo.motivo })
-        });
-      } catch (error) {
-        console.error("Error al actualizar en la base de datos:", error);
-      }
-    }
+  // A cada PC se le agrega su tarifa según el tipo de puesto
+  const listaPcs = useMemo(() => {
+    const precios = usuario ? tarifas : {}; // sin sesión no hay tarifas que mostrar
+    return pcsApi.map((pc) => ({
+      ...pc,
+      tarifa:
+        precios[pc.tipoPuesto] != null
+          ? `$${precios[pc.tipoPuesto].toLocaleString('es-CL')} / hora`
+          : 'No disponible',
+    }));
+  }, [pcsApi, tarifas, usuario]);
 
-    setListaPcs((prev) =>
+  // Pendiente de reemplazar: el estado real es automático (lo calcula el backend). Esto solo mantiene
+  // funcionando las páginas viejas (Detalles e Incidencias) y NO guarda nada en la base de datos.
+  const cambiarEstadoPc = (pcObjetivo, nuevoEstado, nuevoMotivo) => {
+    setPcsApi((prev) =>
       prev.map((pc) =>
         pc.id === pcObjetivo.id && pc.sala === pcObjetivo.sala
           ? { ...pc, estado: nuevoEstado, motivo: nuevoMotivo || pc.motivo }
@@ -72,17 +83,8 @@ function App() {
     );
   };
 
-  const equipoSeleccionado = listaPcs.find(
-    (pc) => pc.id === pcActual.id && pc.sala === pcActual.sala
-  ) || listaPcs[0];
-
-  if (cargando) {
-    return (
-      <div className="d-flex justify-content-center align-items-center vh-100">
-        <h2>Conectando con MongoDB Atlas...</h2>
-      </div>
-    );
-  }
+  const equipoSeleccionado =
+    (pcActual && listaPcs.find((pc) => pc.id === pcActual.id && pc.sala === pcActual.sala)) || listaPcs[0];
 
   return (
     <BrowserRouter>
@@ -92,9 +94,16 @@ function App() {
         {/* Ruta publicas*/}
         <Route path="/" element={<Home />} />
         <Route path="/registro" element={<Registro />} />
-        
+
         <Route path="/salas" element={
-          <Salas listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} setPcActual={setPcActual} />
+          <Salas
+            salas={salas}
+            listaPcs={listaPcs}
+            cargando={cargandoPuestos}
+            error={errorPuestos}
+            recargar={recargarPuestos}
+            setPcActual={setPcActual}
+          />
         } />
 
         {/*CLIENTE Y OPERADO*/}
@@ -110,7 +119,7 @@ function App() {
              <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
-        
+
         <Route path="/detalles" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
             <Detalles equipo={equipoSeleccionado} cambiarEstadoPc={cambiarEstadoPc} />
