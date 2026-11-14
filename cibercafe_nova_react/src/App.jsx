@@ -9,28 +9,12 @@ import Detalles from './pages/Detalles';
 import Sesiones from './pages/Sesiones';
 import Incidencias from './pages/Incidencias';
 import Reservas from './pages/Reservas';
+import Registro from './pages/Registro';
 import ProtecionRutas from './components/ProtecionRutas';
 function App() {
-  const [usuario, setUsuario] = useState(null);
   const [pcActual, setPcActual] = useState({ id: 'PC-01', sala: 'Sala general' });
   const [listaPcs, setListaPcs] = useState([]);
   const [cargando, setCargando] = useState(true);
-
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        setUsuario({
-          id: payload.sub,
-          rol: payload.rol,
-          user: 'Usuario' 
-        });
-      } catch (error) {
-        localStorage.removeItem('token');
-      }
-    }
-  }, []);
 
   useEffect(() => {
     const fetchComputadores = async () => {
@@ -102,11 +86,12 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Navbar usuario={usuario} setUsuario={setUsuario} />
+      <Navbar />
 
       <Routes>
         {/* Ruta publicas*/}
         <Route path="/" element={<Home />} />
+        <Route path="/registro" element={<Registro />} />
         
         <Route path="/salas" element={
           <Salas listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} setPcActual={setPcActual} />
@@ -114,33 +99,33 @@ function App() {
 
         {/*CLIENTE Y OPERADO*/}
         <Route path="/reservas" element={
-          <ProtecionRutas usuario={usuario} rolesPermitidos={['cliente', 'operador']}>
+          <ProtecionRutas rolesPermitidos={['cliente', 'operador']}>
             <Reservas listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} />
           </ProtecionRutas>
         } />
 
         {/* operador Y administrador */}
         <Route path="/panel" element={
-          <ProtecionRutas usuario={usuario} rolesPermitidos={['operador', 'administrador']}>
+          <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
              <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
         
         <Route path="/detalles" element={
-          <ProtecionRutas usuario={usuario} rolesPermitidos={['operador', 'administrador']}>
+          <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
             <Detalles equipo={equipoSeleccionado} cambiarEstadoPc={cambiarEstadoPc} />
           </ProtecionRutas>
         } />
 
         {/*ruta de OPERADOR */}
         <Route path="/sesiones" element={
-          <ProtecionRutas usuario={usuario} rolesPermitidos={['operador']}>
+          <ProtecionRutas rolesPermitidos={['operador']}>
             <Sesiones />
           </ProtecionRutas>
         } />
 
         <Route path="/incidencias" element={
-          <ProtecionRutas usuario={usuario} rolesPermitidos={['operador']}>
+          <ProtecionRutas rolesPermitidos={['operador']}>
             <Incidencias listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} />
           </ProtecionRutas>
         } />

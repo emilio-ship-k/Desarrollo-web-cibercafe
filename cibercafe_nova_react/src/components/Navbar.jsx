@@ -1,84 +1,37 @@
 import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
+import { useAuth } from '../context/authContexto';
 
-function Navbar({ usuario, setUsuario }) {
+function Navbar() {
+  const { usuario, iniciarSesion, cerrarSesion } = useAuth();
+  const { pathname } = useLocation();
   const [mostrarLogin, setMostrarLogin] = useState(false);
-  const [mostrarRegistro, setMostrarRegistro] = useState(false);
-
-  const [user, setUser] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [rol, setRol] = useState('cliente');
-  const [terms, setTerms] = useState(false);
-
-  const manejarRegistro = async (e) => {
-    e.preventDefault();
-    
-    try {
-      const respuesta = await fetch('http://localhost:4000/api/auth/registro', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-       
-        body: JSON.stringify({ nombre: user, email, password, rol }) 
-      });
-
-      const data = await respuesta.json();
-
-      if (respuesta.ok) {
-        alert(' Registro exitoso Por favor, inicia sesión.');
-        setMostrarRegistro(false);
-        setPassword('');
-        setMostrarLogin(true);
-      } else {
-        alert(`Error al registrar: ${data.error || data.mensaje}`);
-      }
-    } catch (error) {
-      console.error("Error de conexión:", error);
-      alert("Error de conexión con el servidor. Intenta de nuevo.");
-    }
-  };
 
   const manejarIngreso = async (e) => {
     e.preventDefault();
-    
+
     try {
-      const respuesta = await fetch('http://localhost:4000/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-
-      const data = await respuesta.json();
-
-      if (respuesta.ok) {
-        
-        localStorage.setItem('token', data.token);
-        
-        setUsuario({ ...data.usuario, user: data.usuario.nombre });
-        
-        setMostrarLogin(false);
-        setPassword(''); 
-      } else {
-        alert(`Fallo al iniciar sesión: ${data.error || data.mensaje}`);
-      }
+      await iniciarSesion(email, password);
+      setMostrarLogin(false);
+      setEmail('');
+      setPassword('');
     } catch (error) {
-      console.error("Error de conexión:", error);
-      alert("Error de conexión con el servidor. Verifica que el backend esté encendido.");
+      // 401 credenciales, 423 cuenta bloqueada, 0 sin conexión: el mensaje viene de la API
+      alert(`Fallo al iniciar sesión: ${error.message}`);
     }
   };
 
-  const cerrarSesion = () => {
-    
-    localStorage.removeItem('token');
-    
-    setUsuario(null);
-    setUser('');
+  const manejarSalida = () => {
+    cerrarSesion();
     setEmail('');
     setPassword('');
-    setRol('cliente');
-    setTerms(false);
   };
+
+  // En la página de registro no se muestra la barra: solo se ofrece volver al inicio
+  if (pathname === '/registro') return null;
 
   return (
     <section>
@@ -134,10 +87,10 @@ function Navbar({ usuario, setUsuario }) {
                   <span className="badge bg-primary text-uppercase">
                     {usuario.rol}
                   </span>
-                  <span className="fw-bold">{usuario.user}</span>
+                  <span className="fw-bold">{usuario.nombre}</span>
                   <button
                     className="btn btn-sm btn-danger fw-bold ms-2"
-                    onClick={cerrarSesion}
+                    onClick={manejarSalida}
                   >
                     Salir
                   </button>
@@ -146,17 +99,17 @@ function Navbar({ usuario, setUsuario }) {
                 <div className="d-flex gap-2">
                   <button
                     className="log btn"
-                    onClick={() => { setMostrarLogin(true); setMostrarRegistro(false); }}
+                    onClick={() => setMostrarLogin(true)}
                   >
                     Login
                   </button>
-                  <button
+                  <Link
+                    to="/registro"
                     className="log btn"
                     style={{ backgroundColor: '#28a745' }}
-                    onClick={() => { setMostrarRegistro(true); setMostrarLogin(false); }}
                   >
                     Registrarse
-                  </button>
+                  </Link>
                 </div>
               )}
             </div>
@@ -195,124 +148,22 @@ function Navbar({ usuario, setUsuario }) {
                 />
               </div>
 
-              <div className="mb-3">
-                <label className="form-label fw-bold small mb-1">
-                  Rol de acceso:
-                </label>
-                <select
-                  className="form-select form-select-sm"
-                  value={rol}
-                  onChange={(e) => setRol(e.target.value)}
-                >
-                  <option value="cliente">Cliente</option>
-                  <option value="operador">Operador de turno</option>
-                  <option value="administrador">Administrador</option>
-                </select>
-              </div>
-
-              <div className="terminos">
-                <label htmlFor="terms">¿Acepta los términos?</label>
-                <input
-                  type="checkbox"
-                  id="terms"
-                  name="terms"
-                  checked={terms}
-                  onChange={(e) => setTerms(e.target.checked)}
-                  required
-                />
-              </div>
-
               <div className="button">
                 <button type="submit">Ingresar</button>
               </div>
             </form>
 
+            <p className="text-center mt-3 mb-2 small">
+              ¿No tienes cuenta?{' '}
+              <Link to="/registro" onClick={() => setMostrarLogin(false)}>
+                Regístrate aquí
+              </Link>
+            </p>
+
             <button
               type="button"
               className="w-100 mt-2"
               onClick={() => setMostrarLogin(false)}
-            >
-              Cerrar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Popup de Registro */}
-      {mostrarRegistro && (
-        <div className="login_backdrop">
-          <div className="login_1 shadow-lg">
-            <form onSubmit={manejarRegistro}>
-              <h4>Registrarse</h4>
-
-              <div className="input-wrapper">
-                <i className="fa-solid fa-user"></i>
-                <input
-                  type="text"
-                  placeholder="Nombre de usuario"
-                  value={user}
-                  onChange={(e) => setUser(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="input-wrapper">
-                <i className="fa-solid fa-envelope"></i>
-                <input
-                  type="email"
-                  placeholder="Correo electrónico"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="input-wrapper">
-                <i className="fa-solid fa-lock"></i>
-                <input
-                  type="password"
-                  placeholder="Contraseña"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold small mb-1">
-                  Rol de la cuenta:
-                </label>
-                <select
-                  className="form-select form-select-sm"
-                  value={rol}
-                  onChange={(e) => setRol(e.target.value)}
-                >
-                  <option value="cliente">Cliente</option>
-                  <option value="operador">Operador de turno</option>
-                  <option value="administrador">Administrador</option>
-                </select>
-              </div>
-
-              <div className="terminos">
-                <label htmlFor="termsRegistro">Acepto los términos y condiciones</label>
-                <input
-                  type="checkbox"
-                  id="termsRegistro"
-                  checked={terms}
-                  onChange={(e) => setTerms(e.target.checked)}
-                  required
-                />
-              </div>
-
-              <div className="button">
-                <button type="submit">Crear cuenta</button>
-              </div>
-            </form>
-
-            <button
-              type="button"
-              className="w-100 mt-2"
-              onClick={() => setMostrarRegistro(false)}
             >
               Cerrar
             </button>
