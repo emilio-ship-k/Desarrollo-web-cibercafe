@@ -1,47 +1,91 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { obtenerComputadores } from '../servicios/puestos';
+import { obtenerReservas } from '../servicios/reservas';
+import { obtenerSesiones, formatearDuracion, minutosUsados } from '../servicios/sesiones';
+import { obtenerIncidencias, separarDescripcion } from '../servicios/incidencias';
 import '../css/Panel.css';
 
-function Panel({ setPcActualId }) {
-  // Contadores de disponibilidad
-  const [resumen] = useState({
-    disponibles: 23,
-    enUso: 3,
-    reservas: 2,
-    fueraServicio: 2
-  });
+const HORA = { hour: '2-digit', minute: '2-digit', hour12: false };
 
-  // Lista de sesiones activas en el local
-  const [sesionesActivas] = useState([
-    { id: 'PC-02', puesto: 'Pc 02', zona: 'general', cliente: 'Sebastián Quezada', inicio: '16:15', tiempo: '45 min', estado: 'En uso' },
-    { id: 'PC-16', puesto: 'Pc 16', zona: 'Gamer', cliente: 'Diego Ibarra', inicio: '15:30', tiempo: '1 h 30 min', estado: 'En uso' },
-    { id: 'PC-23', puesto: 'Pc 23', zona: 'Grupal', cliente: 'Jonathan Nuñez', inicio: '15:30', tiempo: '1 h 30 min', estado: 'En uso' }
-  ]);
+function Panel({ setPcActual }) {
+  const [pcs, setPcs] = useState([]);
+  const [sesionesActivas, setSesionesActivas] = useState([]);
+  const [proximasReservas, setProximasReservas] = useState([]);
+  const [incidencias, setIncidencias] = useState([]);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(true);
+  const [ahora, setAhora] = useState(() => Date.now());
+  const [recarga, setRecarga] = useState(0);
 
-  // Lista de proximas reservas
-  const [proximasReservas] = useState([
-    { horario: '18:00 - 20:00', puesto: 'Pc 08', zona: 'General', cliente: 'Sebastián Quezada', modalidad: 'Individual' },
-    { horario: '19:00 - 21:00', puesto: 'Pc 19', zona: 'Gamer', cliente: 'Jonathan Nuñez', modalidad: 'Grupo' }
-  ]);
+  useEffect(() => {
+    const intervalo = setInterval(() => {
+      setAhora(Date.now());
+      setRecarga((n) => n + 1);
+    }, 30000);
+    return () => clearInterval(intervalo);
+  }, []);
 
-  // Lista de fallas registradas
-  const [incidencias] = useState([
-    { equipo: 'Pc 05 - Zona general', detalle: 'Falla en tarjeta gráfica. Equipo bloqueado temporalmente.' },
-    { equipo: 'Pc 22 - Zona Gamer', detalle: 'Teclado mecánico con tecla espaciadora bloqueada. Requiere cambio de repuesto.' }
-  ]);
+  useEffect(() => {
+    let activo = true;
+    const finDelDia = new Date();
+    finDelDia.setHours(23, 59, 59, 999);
 
-  // Al hacer clic en un puesto de la tabla guardamos su id para la vista de detalles
-  const seleccionarEquipo = (id) => {
-    if (setPcActualId) {
-      setPcActualId(id);
+    Promise.all([
+      obtenerComputadores(),
+      obtenerSesiones({ estado: 'activa' }),
+      obtenerReservas({
+        estado: 'confirmada',
+        desde: new Date().toISOString(),
+        hasta: finDelDia.toISOString(),
+        orden: 'asc',
+      }),
+      obtenerIncidencias({ estado: 'abierta' }),
+    ])
+      .then(([computadores, sesiones, reservas, abiertas]) => {
+        if (!activo) return;
+        setPcs(computadores);
+        setSesionesActivas(sesiones);
+        setProximasReservas(reservas);
+        setIncidencias(abiertas);
+        setError('');
+      })
+      .catch((err) => activo && setError(err.message))
+      .finally(() => activo && setCargando(false));
+
+    return () => {
+      activo = false;
+    };
+  }, [recarga]);
+
+  const pcPorId = Object.fromEntries(pcs.map((pc) => [pc._id, pc]));
+
+  const resumen = {
+    disponibles: pcs.filter((pc) => pc.estado === 'Disponible').length,
+    enUso: sesionesActivas.length,
+    reservas: proximasReservas.length,
+    fueraServicio: pcs.filter((pc) => pc.estado === 'Fuera_de_servicio').length,
+  };
+
+  const seleccionarEquipo = (computadorId) => {
+    const pc = pcPorId[computadorId];
+    if (pc && setPcActual) {
+      setPcActual({ id: pc.id, sala: pc.sala });
     }
+  };
+
+  const textoSala = (computadorId) => {
+    const pc = pcPorId[computadorId];
+    return pc ? ` (${pc.sala})` : '';
   };
 
   return (
     <main className="panel-main">
       <h3 className="subtitulo-panel">Disponibilidad general</h3>
 
-      {/* Tarjetas superiores con enlaces directos a cada seccion */}
+      {error && <div className="alert alert-danger">{error}</div>}
+      {cargando && !error && <p>Cargando panel...</p>}
+
       <section id="flexbox_resumen">
         <Link to="/salas" className="link-resum" title="Ir a Salas y Puestos">
           <article className="resum">
@@ -74,7 +118,6 @@ function Panel({ setPcActualId }) {
 
       <div className="centro">
         <div>
-          {/* Bloque de sesiones activas */}
           <section className="panel">
             <div className="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
               <h3 className="border-0 mb-0 p-0">Disponibilidad general (En curso)</h3>
@@ -92,31 +135,37 @@ function Panel({ setPcActualId }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {sesionesActivas.map((sesion, index) => (
-                    <tr key={index}>
-                      <td>
-                        <Link
-                          to="/detalles"
-                          className="link-puesto"
-                          onClick={() => seleccionarEquipo(sesion.id)}
-                        >
-                          <strong>{sesion.puesto}</strong>
-                        </Link> ({sesion.zona})
-                      </td>
-                      <td>{sesion.cliente}</td>
-                      <td>{sesion.inicio}</td>
-                      <td>{sesion.tiempo}</td>
-                      <td>
-                        <span className="badge-nova activa">{sesion.estado}</span>
-                      </td>
+                  {sesionesActivas.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" className="text-center text-muted">No hay sesiones en curso.</td>
                     </tr>
-                  ))}
+                  ) : (
+                    sesionesActivas.map((sesion) => (
+                      <tr key={sesion._id}>
+                        <td>
+                          <Link
+                            to="/detalles"
+                            className="link-puesto"
+                            onClick={() => seleccionarEquipo(sesion.computador?._id)}
+                          >
+                            <strong>{sesion.computador?.nombre ?? 'PC eliminado'}</strong>
+                          </Link>
+                          {textoSala(sesion.computador?._id)}
+                        </td>
+                        <td>{sesion.cliente?.nombre ?? '-'}</td>
+                        <td>{new Date(sesion.inicio).toLocaleTimeString('es-CL', HORA)}</td>
+                        <td>{formatearDuracion(minutosUsados(sesion.inicio, ahora))}</td>
+                        <td>
+                          <span className="badge-nova activa">En uso</span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </section>
 
-          {/* Bloque de reservas del dia */}
           <section className="panel">
             <div className="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
               <h3 className="border-0 mb-0 p-0">Próximas Reservas de la Jornada</h3>
@@ -129,39 +178,64 @@ function Panel({ setPcActualId }) {
                     <th>Horario</th>
                     <th>Puesto Asignado</th>
                     <th>Cliente</th>
-                    <th>Modalidad</th>
+                    <th>Duración</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {proximasReservas.map((reserva, index) => (
-                    <tr key={index}>
-                      <td>{reserva.horario}</td>
-                      <td><strong>{reserva.puesto}</strong> ({reserva.zona})</td>
-                      <td>{reserva.cliente}</td>
-                      <td>
-                        <span className="badge-nova modalidad">{reserva.modalidad}</span>
-                      </td>
+                  {proximasReservas.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" className="text-center text-muted">No hay reservas pendientes para hoy.</td>
                     </tr>
-                  ))}
+                  ) : (
+                    proximasReservas.map((reserva) => {
+                      const inicio = new Date(reserva.inicio);
+                      const fin = new Date(reserva.fin);
+                      return (
+                        <tr key={reserva._id}>
+                          <td>
+                            {inicio.toLocaleTimeString('es-CL', HORA)} - {fin.toLocaleTimeString('es-CL', HORA)}
+                          </td>
+                          <td>
+                            <strong>{reserva.computador?.nombre ?? 'PC eliminado'}</strong>
+                            {textoSala(reserva.computador?._id)}
+                          </td>
+                          <td>{reserva.cliente?.nombre ?? '-'}</td>
+                          <td>
+                            <span className="badge-nova modalidad">
+                              {formatearDuracion(Math.round((fin - inicio) / 60000))}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
           </section>
         </div>
 
-        {/* Bloque lateral de fallas reportadas */}
         <section className="panel">
           <div className="d-flex justify-content-between align-items-center mb-2 border-bottom pb-2">
             <h3 className="border-0 mb-0 p-0">Incidencias Abiertas</h3>
             <Link to="/incidencias" className="btn btn-sm btn-outline-secondary py-0">Reportar -&gt;</Link>
           </div>
           <ul className="list_incid">
-            {incidencias.map((inc, index) => (
-              <li key={index} className="item_incid">
-                <strong>{inc.equipo}</strong>
-                <p>{inc.detalle}</p>
+            {incidencias.length === 0 ? (
+              <li className="item_incid">
+                <p>No hay incidencias abiertas.</p>
               </li>
-            ))}
+            ) : (
+              incidencias.map((inc) => (
+                <li key={inc._id} className="item_incid">
+                  <strong>
+                    {inc.computador?.nombre ?? 'PC eliminado'}
+                    {textoSala(inc.computador?._id)}
+                  </strong>
+                  <p>{separarDescripcion(inc.descripcion).texto}</p>
+                </li>
+              ))
+            )}
           </ul>
         </section>
       </div>

@@ -16,8 +16,6 @@ export async function obtenerComputadores() {
     estado: pc.estado,
     motivo: pc.motivo,
     hardware: pc.hardware || 'Sin información detallada',
-    sesionActual: 'Sin sesión activa',
-    reservaProxima: 'Sin reservas programadas',
   }));
 }
 

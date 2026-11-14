@@ -7,6 +7,7 @@ import {
   resolverIncidencia,
   separarDescripcion,
 } from '../servicios/incidencias';
+import { obtenerSesiones } from '../servicios/sesiones';
 import '../css/Detalles.css';
 
 const FECHA = { dateStyle: 'short', timeStyle: 'short' };
@@ -17,6 +18,13 @@ function textoReserva(reserva) {
   const inicio = new Date(reserva.inicio);
   const fin = new Date(reserva.fin);
   return `${reserva.cliente?.nombre ?? 'Cliente'} - ${inicio.toLocaleDateString('es-CL')} ${inicio.toLocaleTimeString('es-CL', HORA)} a ${fin.toLocaleTimeString('es-CL', HORA)}`;
+}
+
+function textoSesion(sesion) {
+  if (!sesion) return 'Sin sesión activa';
+  const inicio = new Date(sesion.inicio).toLocaleTimeString('es-CL', HORA);
+  const fin = new Date(sesion.finPrevisto).toLocaleTimeString('es-CL', HORA);
+  return `${sesion.cliente?.nombre ?? 'Cliente'} - desde ${inicio}, previsto hasta ${fin}`;
 }
 
 function Detalles({ equipo, recargar }) {
@@ -39,10 +47,10 @@ function Detalles({ equipo, recargar }) {
   useEffect(() => {
     if (!equipoId) return;
     let activo = true;
-    obtenerFichaComputador(equipoId)
-      .then((datos) => {
+    Promise.all([obtenerFichaComputador(equipoId), obtenerSesiones({ estado: 'activa', computador: equipoId })])
+      .then(([datos, sesionesActivas]) => {
         if (!activo) return;
-        setFicha({ id: equipoId, ...datos });
+        setFicha({ id: equipoId, ...datos, sesionActiva: sesionesActivas[0] ?? null });
         setErrorFicha('');
       })
       .catch((error) => activo && setErrorFicha(error.message));
@@ -143,7 +151,7 @@ function Detalles({ equipo, recargar }) {
           <dd>{equipo.hardware}</dd>
 
           <dt>Sesión Actual</dt>
-          <dd className="text-muted">{equipo.sesionActual}</dd>
+          <dd className="text-muted">{fichaActual ? textoSesion(fichaActual.sesionActiva) : 'Cargando...'}</dd>
 
           <dt>Reserva Próxima</dt>
           <dd>{fichaActual ? textoReserva(fichaActual.reservaProxima) : 'Cargando...'}</dd>

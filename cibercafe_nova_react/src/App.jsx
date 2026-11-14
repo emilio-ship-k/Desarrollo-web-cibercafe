@@ -112,7 +112,7 @@ function App() {
         {/*ruta de OPERADOR */}
         <Route path="/sesiones" element={
           <ProtecionRutas rolesPermitidos={['operador']}>
-            <Sesiones />
+            <Sesiones listaPcs={listaPcs} recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
 
