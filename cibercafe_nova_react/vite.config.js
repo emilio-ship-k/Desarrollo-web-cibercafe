@@ -5,7 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // El navegador llama a /api en el mismo origen (5173) y Vite lo reenvía al backend
     proxy: {
       '/api': 'http://localhost:4000',
     },

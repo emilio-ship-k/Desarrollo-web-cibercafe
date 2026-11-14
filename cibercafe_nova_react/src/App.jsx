@@ -22,9 +22,8 @@ function App() {
   const [tarifas, setTarifas] = useState({});
   const [cargandoPuestos, setCargandoPuestos] = useState(true);
   const [errorPuestos, setErrorPuestos] = useState('');
-  const [intento, setIntento] = useState(0); // sube cada vez que se pide recargar
+  const [intento, setIntento] = useState(0);
 
-  // Salas y computadores son públicos: se cargan al abrir la página, haya o no sesión
   useEffect(() => {
     let activo = true;
     Promise.all([obtenerSalas(), obtenerComputadores()])
@@ -45,13 +44,11 @@ function App() {
     };
   }, [intento]);
 
-  // Botón "Reintentar" de la página de salas: vuelve a ejecutar la carga de arriba
   const recargarPuestos = () => {
     setCargandoPuestos(true);
     setIntento((n) => n + 1);
   };
 
-  // Las tarifas se piden solo con sesión iniciada (el backend las exige)
   useEffect(() => {
     if (!usuario) return;
     obtenerTarifas()
@@ -59,9 +56,8 @@ function App() {
       .catch((error) => console.error('No se pudieron cargar las tarifas:', error.message));
   }, [usuario]);
 
-  // A cada PC se le agrega su tarifa según el tipo de puesto
   const listaPcs = useMemo(() => {
-    const precios = usuario ? tarifas : {}; // sin sesión no hay tarifas que mostrar
+    const precios = usuario ? tarifas : {};
     return pcsApi.map((pc) => ({
       ...pc,
       tarifa:
@@ -71,8 +67,6 @@ function App() {
     }));
   }, [pcsApi, tarifas, usuario]);
 
-  // Pendiente de reemplazar: el estado real es automático (lo calcula el backend). Esto solo mantiene
-  // funcionando las páginas viejas (Detalles e Incidencias) y NO guarda nada en la base de datos.
   const cambiarEstadoPc = (pcObjetivo, nuevoEstado, nuevoMotivo) => {
     setPcsApi((prev) =>
       prev.map((pc) =>
@@ -106,10 +100,9 @@ function App() {
           />
         } />
 
-        {/*CLIENTE Y OPERADO*/}
         <Route path="/reservas" element={
-          <ProtecionRutas rolesPermitidos={['cliente', 'operador']}>
-            <Reservas listaPcs={listaPcs} cambiarEstadoPc={cambiarEstadoPc} />
+          <ProtecionRutas rolesPermitidos={['operador']}>
+            <Reservas />
           </ProtecionRutas>
         } />
 

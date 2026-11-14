@@ -1,11 +1,9 @@
-/* Tarjeta del formulario: usa .box (borde negro, radio 14px) igual que el Home */
 .registro-caja {
     width: 100%;
     max-width: 460px;
     margin-bottom: 40px;
 }
 
-/* Botón principal, mismo color oscuro que los botones de las cajas del Home */
 .registro-boton {
     width: 100%;
     margin-top: 25px;
@@ -34,7 +32,6 @@
     text-align: center;
 }
 
-/* Único enlace de navegación de la página: vuelve a Inicio */
 .registro-nav {
     margin-bottom: 20px;
 }

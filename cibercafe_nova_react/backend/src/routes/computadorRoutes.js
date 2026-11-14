@@ -9,10 +9,8 @@ import { autenticar, requiereRol } from '../middleware/auth.js';
 
 const router = Router();
 
-// Público: el visitante también ve los puestos y su estado
 router.get('/', listarComputadores);
 
-// Desde aquí en adelante se exige sesión iniciada
 router.use(autenticar);
 
 // ficha de detalle

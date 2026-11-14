@@ -1,90 +1,139 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import TablaReservas from '../components/TablaReservas';
+import { useAuth } from '../context/authContexto';
+import {
+  aFechaIso,
+  horarioInicial,
+  obtenerReservas,
+  obtenerDisponibles,
+  obtenerClientes,
+  crearReserva,
+  cancelarReserva,
+} from '../servicios/reservas';
 import '../css/Sesiones.css';
 
 function Reservas() {
-  // Reservas iniciales coincidentes con Operativos (PC-08 y PC-19)
-  const [reservas, setReservas] = useState([
-    {
-      id: 101,
-      puesto: 'Pc 08 (General)',
-      cliente: 'Sebastián Quezada',
-      fecha: '2026-10-24',
-      horaInicio: '18:00',
-      horaFin: '20:00',
-      estado: 'Confirmada'
-    },
-    {
-      id: 102,
-      puesto: 'Pc 19 (Gamer)',
-      cliente: 'Jonathan Nuñez',
-      fecha: '2026-10-24',
-      horaInicio: '19:00',
-      horaFin: '21:00',
-      estado: 'Confirmada'
-    }
-  ]);
+  const { usuario } = useAuth();
+  const esPersonal = usuario?.rol === 'operador' || usuario?.rol === 'administrador';
 
-  const [cliente, setCliente] = useState('');
-  const [puesto, setPuesto] = useState('Pc 01 (General)');
-  const [fecha, setFecha] = useState('2026-10-24');
-  const [horaInicio, setHoraInicio] = useState('17:00');
-  const [horaFin, setHoraFin] = useState('18:00');
+  const [reservas, setReservas] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorLista, setErrorLista] = useState('');
+  const [recarga, setRecarga] = useState(0);
+  const [cancelandoId, setCancelandoId] = useState(null);
+
+  const [clientes, setClientes] = useState([]);
+  const [disponibles, setDisponibles] = useState([]);
+
+  const [clienteId, setClienteId] = useState('');
+  const [computadorId, setComputadorId] = useState('');
+  const [{ fecha, horaInicio, horaFin }, setHorario] = useState(horarioInicial);
   const [errorValidacion, setErrorValidacion] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
+  const [enviando, setEnviando] = useState(false);
 
-  const guardarReserva = (e) => {
+  const hoy = horarioInicial().fecha;
+  const horarioValido = Boolean(fecha && horaInicio && horaFin) && horaFin > horaInicio;
+
+  useEffect(() => {
+    let activo = true;
+    obtenerReservas({ orden: 'asc' })
+      .then((datos) => {
+        if (!activo) return;
+        setReservas(datos);
+        setErrorLista('');
+      })
+      .catch((error) => activo && setErrorLista(error.message))
+      .finally(() => activo && setCargando(false));
+    return () => {
+      activo = false;
+    };
+  }, [recarga]);
+
+  useEffect(() => {
+    if (!esPersonal) return;
+    let activo = true;
+    obtenerClientes()
+      .then((datos) => activo && setClientes(datos))
+      .catch((error) => activo && setErrorValidacion(error.message));
+    return () => {
+      activo = false;
+    };
+  }, [esPersonal]);
+
+  useEffect(() => {
+    if (!horarioValido) return;
+    let activo = true;
+    obtenerDisponibles(aFechaIso(fecha, horaInicio), aFechaIso(fecha, horaFin))
+      .then((pcs) => {
+        if (!activo) return;
+        setDisponibles(pcs);
+        setComputadorId((actual) => (pcs.some((pc) => pc._id === actual) ? actual : ''));
+      })
+      .catch((error) => activo && setErrorValidacion(error.message));
+    return () => {
+      activo = false;
+    };
+  }, [fecha, horaInicio, horaFin, horarioValido, recarga]);
+
+  const pcsLibres = horarioValido ? disponibles : [];
+
+  const cambiarHorario = (campo, valor) => {
+    setHorario((actual) => ({ ...actual, [campo]: valor }));
+    setErrorValidacion('');
+  };
+
+  const guardarReserva = async (e) => {
     e.preventDefault();
+    setMensajeExito('');
 
-    if (!cliente.trim() || cliente.trim().length < 3) {
-      setErrorValidacion('Ingresa el nombre del cliente (mínimo 3 letras).');
+    if (esPersonal && !clienteId) {
+      setErrorValidacion('Selecciona el cliente para quien es la reserva.');
       return;
     }
-
-    if (horaFin <= horaInicio) {
+    if (!computadorId) {
+      setErrorValidacion('Selecciona un puesto disponible.');
+      return;
+    }
+    if (!horarioValido) {
       setErrorValidacion('La hora de término debe ser posterior a la de inicio.');
       return;
     }
 
-    const conflicto = reservas.some((r) => {
-      if (r.puesto !== puesto || r.fecha !== fecha) return false;
-      return horaInicio < r.horaFin && horaFin > r.horaInicio;
-    });
-
-    if (conflicto) {
-      setErrorValidacion(`El puesto ${puesto} ya tiene una reserva en ese horario.`);
-      return;
-    }
-
-    const nueva = {
-      id: Date.now(),
-      puesto,
-      cliente: cliente.trim(),
-      fecha,
-      horaInicio,
-      horaFin,
-      estado: 'Pendiente'
-    };
-
-    setReservas([...reservas, nueva]);
-    setCliente('');
+    setEnviando(true);
     setErrorValidacion('');
-    setMensajeExito(`Reserva ingresada para ${nueva.cliente} en ${nueva.puesto}.`);
+    try {
+      await crearReserva({
+        computador: computadorId,
+        inicio: aFechaIso(fecha, horaInicio),
+        fin: aFechaIso(fecha, horaFin),
+        cliente: esPersonal ? clienteId : undefined,
+      });
+      const pc = pcsLibres.find((p) => p._id === computadorId);
+      setMensajeExito(`Reserva creada para ${pc?.nombre ?? 'el puesto'} de ${horaInicio} a ${horaFin}.`);
+      setComputadorId('');
+      setRecarga((n) => n + 1);
+    } catch (error) {
+      setErrorValidacion(error.message);
+      setRecarga((n) => n + 1);
+    } finally {
+      setEnviando(false);
+    }
   };
 
-  const confirmarReserva = (id) => {
-    setReservas(
-      reservas.map((r) => (r.id === id ? { ...r, estado: 'Confirmada' } : r))
-    );
-    setMensajeExito('Reserva confirmada exitosamente.');
-  };
-
-  const cancelarReserva = (id) => {
-    const eliminada = reservas.find((r) => r.id === id);
-    setReservas(reservas.filter((r) => r.id !== id));
-    if (eliminada) {
-      setMensajeExito(`Reserva de ${eliminada.cliente} cancelada correctamente.`);
+  const cancelar = async (reserva) => {
+    setMensajeExito('');
+    setErrorValidacion('');
+    setCancelandoId(reserva._id);
+    try {
+      await cancelarReserva(reserva._id);
+      setMensajeExito(`Reserva de ${reserva.cliente?.nombre ?? 'cliente'} cancelada correctamente.`);
+    } catch (error) {
+      setErrorValidacion(error.message);
+    } finally {
+      setCancelandoId(null);
+      setRecarga((n) => n + 1);
     }
   };
 
@@ -95,9 +144,11 @@ function Reservas() {
           <h2 className="fw-bold mb-1">Reserva de Puestos</h2>
           <p className="text-secondary mb-0">Agendamiento de computadores y control de turnos</p>
         </div>
-        <Link to="/panel" className="btn btn-outline-secondary btn-sm">
-          &lt;- Volver al Panel
-        </Link>
+        {esPersonal && (
+          <Link to="/panel" className="btn btn-outline-secondary btn-sm">
+            &lt;- Volver al Panel
+          </Link>
+        )}
       </div>
 
       {mensajeExito && (
@@ -108,61 +159,40 @@ function Reservas() {
       )}
 
       <div className="tarjeta-sesion">
-        <div className="tarjeta-sesion-header">
-          Agendar Nueva Reserva
-        </div>
+        <div className="tarjeta-sesion-header">Agendar Nueva Reserva</div>
         <div className="p-3">
           {errorValidacion && (
-            <div className="alert alert-danger py-2 px-3 small fw-semibold mb-3">
-              {errorValidacion}
-            </div>
+            <div className="alert alert-danger py-2 px-3 small fw-semibold mb-3">{errorValidacion}</div>
           )}
           <form onSubmit={guardarReserva}>
             <div className="row g-3 align-items-end">
-              <div className="col-12 col-md-3">
-                <label className="form-label small fw-bold mb-1">Puesto:</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={puesto}
-                  onChange={(e) => setPuesto(e.target.value)}
-                >
-                  <option value="Pc 01 (General)">Pc 01 (General)</option>
-                  <option value="Pc 03 (General)">Pc 03 (General)</option>
-                  <option value="Pc 04 (General)">Pc 04 (General)</option>
-                  <option value="Pc 06 (General)">Pc 06 (General)</option>
-                  <option value="Pc 07 (General)">Pc 07 (General)</option>
-                  <option value="Pc 08 (General)">Pc 08 (General)</option>
-                  <option value="Pc 09 (General)">Pc 09 (General)</option>
-                  <option value="Pc 10 (General)">Pc 10 (General)</option>
-                  <option value="Pc 11 (Gaming)">Pc 11 (Gaming)</option>
-                  <option value="Pc 16 (Gamer)">Pc 16 (Gamer)</option>
-                  <option value="Pc 17 (Gaming)">Pc 17 (Gaming)</option>
-                  <option value="Pc 19 (Gamer)">Pc 19 (Gamer)</option>
-                  <option value="Pc 21 (Grupos)">Pc 21 (Grupos)</option>
-                  <option value="Pc 23 (Grupal)">Pc 23 (Grupal)</option>
-                  <option value="Pc 24 (Grupos)">Pc 24 (Grupos)</option>
-                  <option value="Pc 25 (Grupos)">Pc 25 (Grupos)</option>
-                </select>
-              </div>
-
-              <div className="col-12 col-md-3">
-                <label className="form-label small fw-bold mb-1">Cliente:</label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="Nombre completo..."
-                  value={cliente}
-                  onChange={(e) => setCliente(e.target.value)}
-                />
-              </div>
+              {esPersonal && (
+                <div className="col-12 col-md-3">
+                  <label className="form-label small fw-bold mb-1">Cliente:</label>
+                  <select
+                    className="form-select form-select-sm"
+                    value={clienteId}
+                    onChange={(e) => setClienteId(e.target.value)}
+                  >
+                    <option value="">Selecciona un cliente</option>
+                    {clientes.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="col-6 col-md-2">
                 <label className="form-label small fw-bold mb-1">Fecha:</label>
                 <input
                   type="date"
                   className="form-control form-control-sm"
+                  min={hoy}
                   value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
+                  onChange={(e) => cambiarHorario('fecha', e.target.value)}
+                  required
                 />
               </div>
 
@@ -172,7 +202,8 @@ function Reservas() {
                   type="time"
                   className="form-control form-control-sm"
                   value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
+                  onChange={(e) => cambiarHorario('horaInicio', e.target.value)}
+                  required
                 />
               </div>
 
@@ -182,13 +213,33 @@ function Reservas() {
                   type="time"
                   className="form-control form-control-sm"
                   value={horaFin}
-                  onChange={(e) => setHoraFin(e.target.value)}
+                  onChange={(e) => cambiarHorario('horaFin', e.target.value)}
+                  required
                 />
               </div>
 
+              <div className="col-12 col-md-3">
+                <label className="form-label small fw-bold mb-1">Puesto disponible:</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={computadorId}
+                  onChange={(e) => setComputadorId(e.target.value)}
+                  disabled={!horarioValido}
+                >
+                  <option value="">
+                    {horarioValido ? `Selecciona (${pcsLibres.length} libres)` : 'Elige un horario válido'}
+                  </option>
+                  {pcsLibres.map((pc) => (
+                    <option key={pc._id} value={pc._id}>
+                      {pc.nombre} - {pc.sala?.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="col-12 d-flex justify-content-end">
-                <button type="submit" className="btn btn-primary btn-sm fw-bold px-4">
-                  Reservar
+                <button type="submit" className="btn btn-primary btn-sm fw-bold px-4" disabled={enviando}>
+                  {enviando ? 'Reservando...' : 'Reservar'}
                 </button>
               </div>
             </div>
@@ -196,11 +247,18 @@ function Reservas() {
         </div>
       </div>
 
-      <TablaReservas
-        reservas={reservas}
-        onConfirmar={confirmarReserva}
-        onCancelar={cancelarReserva}
-      />
+      {cargando ? (
+        <p>Cargando reservas...</p>
+      ) : errorLista ? (
+        <div className="alert alert-danger">{errorLista}</div>
+      ) : (
+        <TablaReservas
+          reservas={reservas}
+          esPersonal={esPersonal}
+          onCancelar={cancelar}
+          cancelandoId={cancelandoId}
+        />
+      )}
     </main>
   );
 }

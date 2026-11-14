@@ -1,13 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import '../css/Salas.css';
+import '../css/Sesiones.css';
 import Modal_Reserva from '../components/Modal_reserva';
+import TablaReservas from '../components/TablaReservas';
 import { useAuth } from '../context/authContexto';
+import { aFechaIso, cancelarReserva, crearReserva, obtenerClientes, obtenerReservas } from '../servicios/reservas';
 
 function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const { usuario } = useAuth();
   const puedeVerDetalle = usuario?.rol === 'operador' || usuario?.rol === 'administrador';
+  const esCliente = usuario?.rol === 'cliente';
   const [pcSeleccionado, setPcSeleccionado] = useState(null);
+  const [clientes, setClientes] = useState([]);
+  const [misReservas, setMisReservas] = useState([]);
+  const [recargaReservas, setRecargaReservas] = useState(0);
+  const [cancelandoId, setCancelandoId] = useState(null);
+  const [aviso, setAviso] = useState('');
+  const [mensajeExito, setMensajeExito] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroSala, setFiltroSala] = useState('todas');
@@ -22,19 +32,68 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
     return coincideTexto && coincideEstado && coincideSala;
   });
 
+  useEffect(() => {
+    if (!puedeVerDetalle) return;
+    let activo = true;
+    obtenerClientes()
+      .then((datos) => activo && setClientes(datos))
+      .catch((err) => console.error('No se pudieron cargar los clientes:', err.message));
+    return () => {
+      activo = false;
+    };
+  }, [puedeVerDetalle]);
+
+  useEffect(() => {
+    if (!esCliente) return;
+    let activo = true;
+    obtenerReservas({ orden: 'asc' })
+      .then((datos) => activo && setMisReservas(datos))
+      .catch((err) => activo && setAviso(err.message));
+    return () => {
+      activo = false;
+    };
+  }, [esCliente, recargaReservas]);
+
+  const cancelarPropia = async (reserva) => {
+    setMensajeExito('');
+    setAviso('');
+    setCancelandoId(reserva._id);
+    try {
+      await cancelarReserva(reserva._id);
+      setMensajeExito('Reserva cancelada correctamente.');
+    } catch (err) {
+      setAviso(err.message);
+    } finally {
+      setCancelandoId(null);
+      setRecargaReservas((n) => n + 1);
+    }
+  };
+
   // Al hacer clic en un puesto verde, amarillo o rojo abrimos el modal
   const manejarClickPuesto = (pc) => {
+    setMensajeExito('');
     if (pc.estado === 'Fuera_de_servicio') {
       alert(`El ${pc.id} (${pc.sala}) se encuentra fuera de servicio por problemas técnicos.`);
       return;
     }
+    if (!usuario) {
+      setAviso('Inicia sesión para reservar un puesto.');
+      return;
+    }
+    setAviso('');
     setPcSeleccionado(pc);
   };
 
-  // Pendiente: conectar con la API de reservas
-  const guardarReserva = (pc) => {
-    alert(`La reserva del ${pc.id} aún no está disponible. Intenta más tarde.`);
+  const guardarReserva = async (pc, fecha, horaInicio, horaFin, clienteId) => {
+    await crearReserva({
+      computador: pc._id,
+      inicio: aFechaIso(fecha, horaInicio),
+      fin: aFechaIso(fecha, horaFin),
+      cliente: puedeVerDetalle ? clienteId : undefined,
+    });
     setPcSeleccionado(null);
+    setRecargaReservas((n) => n + 1);
+    setMensajeExito(`Reserva creada para el ${pc.id} (${pc.sala}) el ${fecha} de ${horaInicio} a ${horaFin}.`);
   };
 
   // Abrir la ficha tecnica en detalles
@@ -47,6 +106,19 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   return (
     <main className="salas-container">
       <h2>Salas y computadores</h2>
+
+      {aviso && (
+        <div className="alert alert-warning alert-dismissible fade show">
+          {aviso}
+          <button type="button" className="btn-close" onClick={() => setAviso('')}></button>
+        </div>
+      )}
+      {mensajeExito && (
+        <div className="alert alert-success alert-dismissible fade show">
+          {mensajeExito}
+          <button type="button" className="btn-close" onClick={() => setMensajeExito('')}></button>
+        </div>
+      )}
 
       {/* Caja de filtros */}
       <div className="caja-filtros">
@@ -106,7 +178,6 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
                       {pc.id}
                     </div>
 
-                    {/* La ficha técnica es solo para operador y administrador */}
                     {puedeVerDetalle && (
                       <Link
                         to="/detalles"
@@ -124,10 +195,22 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
         })
       )}
 
+      {esCliente && (
+        <div className="mt-4">
+          <TablaReservas
+            reservas={misReservas}
+            esPersonal={false}
+            onCancelar={cancelarPropia}
+            cancelandoId={cancelandoId}
+          />
+        </div>
+      )}
+
       {/* Modal de reserva interactivo */}
       {pcSeleccionado && (
         <Modal_Reserva
           pc={pcSeleccionado}
+          clientes={puedeVerDetalle ? clientes : undefined}
           funcionCerrar={() => setPcSeleccionado(null)}
           funcionConfirmar={guardarReserva}
         />

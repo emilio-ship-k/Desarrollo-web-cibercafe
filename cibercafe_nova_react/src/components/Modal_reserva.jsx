@@ -1,21 +1,37 @@
 import { useState } from 'react';
+import { horarioInicial } from '../servicios/reservas';
 import '../Css_componentes/Modal_reserva.css';
 
-function Modal_Reserva({ pc, funcionCerrar, funcionConfirmar }) {
-  const [fecha, setFecha] = useState('2026-10-24');
-  const [horaInicio, setHoraInicio] = useState('18:00');
-  const [horaFin, setHoraFin] = useState('19:30');
+function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
+  const inicial = horarioInicial();
+  const [fecha, setFecha] = useState(inicial.fecha);
+  const [horaInicio, setHoraInicio] = useState(inicial.horaInicio);
+  const [horaFin, setHoraFin] = useState(inicial.horaFin);
+  const [clienteId, setClienteId] = useState('');
   const [errorModal, setErrorModal] = useState('');
+  const [enviando, setEnviando] = useState(false);
 
-  const manejarEnvio = (e) => {
+  const manejarEnvio = async (e) => {
     e.preventDefault();
+    setErrorModal('');
 
     if (horaFin <= horaInicio) {
       setErrorModal('La hora de fin debe ser posterior a la de inicio.');
       return;
     }
+    if (clientes && !clienteId) {
+      setErrorModal('Selecciona el cliente para quien es la reserva.');
+      return;
+    }
 
-    funcionConfirmar(pc, fecha, horaInicio, horaFin);
+    setEnviando(true);
+    try {
+      await funcionConfirmar(pc, fecha, horaInicio, horaFin, clienteId);
+    } catch (error) {
+      setErrorModal(error.message);
+    } finally {
+      setEnviando(false);
+    }
   };
 
   return (
@@ -30,11 +46,31 @@ function Modal_Reserva({ pc, funcionCerrar, funcionConfirmar }) {
         )}
 
         <form onSubmit={manejarEnvio}>
+          {clientes && (
+            <div className="mb-3 text-start">
+              <label className="form-label small fw-bold mb-1">Cliente:</label>
+              <select
+                className="form-select"
+                value={clienteId}
+                onChange={(e) => setClienteId(e.target.value)}
+                required
+              >
+                <option value="">Selecciona un cliente</option>
+                {clientes.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="mb-3 text-start">
             <label className="form-label small fw-bold mb-1">Fecha:</label>
             <input
               type="date"
               className="form-control"
+              min={inicial.fecha}
               value={fecha}
               onChange={(e) => setFecha(e.target.value)}
               required
@@ -67,8 +103,8 @@ function Modal_Reserva({ pc, funcionCerrar, funcionConfirmar }) {
             <button type="button" className="btn btn-secondary" onClick={funcionCerrar}>
               Cancelar
             </button>
-            <button type="submit" className="btn btn-success">
-              Confirmar Reserva
+            <button type="submit" className="btn btn-success" disabled={enviando}>
+              {enviando ? 'Reservando...' : 'Confirmar Reserva'}
             </button>
           </div>
         </form>

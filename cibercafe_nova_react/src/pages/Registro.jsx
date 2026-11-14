@@ -17,14 +17,12 @@ function Registro() {
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  // Quien ya tiene sesión no necesita registrarse
   if (!cargando && usuario) return <Navigate to="/" replace />;
 
   const manejarRegistro = async (e) => {
     e.preventDefault();
     setError('');
 
-    // Validaciones que no necesitan ir al servidor
     if (password.length < LARGO_MIN_PASSWORD) {
       setError(`La contraseña debe tener al menos ${LARGO_MIN_PASSWORD} caracteres`);
       return;
@@ -36,10 +34,10 @@ function Registro() {
 
     setEnviando(true);
     try {
-      await registrar(nombre, email, password); // crea cuenta de cliente y deja la sesión iniciada
+      await registrar(nombre, email, password);
       navegar('/', { replace: true });
     } catch (err) {
-      setError(err.message); // 400 datos inválidos, 409 correo ya registrado, 0 sin conexión
+      setError(err.message);
     } finally {
       setEnviando(false);
     }

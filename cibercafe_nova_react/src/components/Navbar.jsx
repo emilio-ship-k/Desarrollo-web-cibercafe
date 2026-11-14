@@ -19,7 +19,6 @@ function Navbar() {
       setEmail('');
       setPassword('');
     } catch (error) {
-      // 401 credenciales, 423 cuenta bloqueada, 0 sin conexión: el mensaje viene de la API
       alert(`Fallo al iniciar sesión: ${error.message}`);
     }
   };
@@ -30,7 +29,6 @@ function Navbar() {
     setPassword('');
   };
 
-  // En la página de registro no se muestra la barra: solo se ofrece volver al inicio
   if (pathname === '/registro') return null;
 
   return (
@@ -60,11 +58,6 @@ function Navbar() {
             <Link to="/salas" className="nav-link">Salas y Puestos</Link>
 
            
-            {usuario && usuario.rol === 'cliente' && (
-            <Link to="/reservas" className="nav-link">Reservar Puesto</Link>
-            )}
-
-            
             {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
             <>
             <Link to="/panel" className="nav-link">Panel Operativo</Link>
@@ -75,6 +68,7 @@ function Navbar() {
             
             {usuario && usuario.rol === 'operador' && (
              <>
+            <Link to="/reservas" className="nav-link">Reservar Puesto</Link>
             <Link to="/sesiones" className="nav-link">Gestionar Sesión</Link>
             <Link to="/incidencias" className="nav-link">Reportar Incidencia</Link>
             </>
