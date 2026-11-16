@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
 import { useAuth } from '../context/authContexto';
 
@@ -7,8 +7,16 @@ function Navbar() {
   const { usuario, iniciarSesion, cerrarSesion } = useAuth();
   const { pathname } = useLocation();
   const [mostrarLogin, setMostrarLogin] = useState(false);
+  const [menuAbierto, setMenuAbierto] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  // Cerrar el menú colapsable al cambiar de ruta
+  useEffect(() => {
+    setMenuAbierto(false);
+  }, [pathname]);
+
+  const cerrarMenu = () => setMenuAbierto(false);
 
   const manejarIngreso = async (e) => {
     e.preventDefault();
@@ -34,57 +42,75 @@ function Navbar() {
   return (
     <section>
       <header className="barra">
-        <nav className="navbar navbar-expand-md container py-2">
-          <Link className="navbar-brand" to="/">
+        <nav className="navbar navbar-expand-xl container-fluid px-3 px-xl-4 py-2">
+          <Link className="navbar-brand me-2 me-xl-4" to="/" onClick={cerrarMenu}>
             <img src={logoImg} alt="logo" className="logo" />
           </Link>
 
           <button
-            className="navbar-toggler"
+            className={`navbar-toggler ${menuAbierto ? '' : 'collapsed'}`}
             type="button"
-            data-bs-toggle="collapse"
-            data-bs-target="#menuNova"
+            onClick={() => setMenuAbierto((prev) => !prev)}
             aria-controls="menuNova"
-            aria-expanded="false"
+            aria-expanded={menuAbierto}
             aria-label="Alternar navegación"
           >
             <span className="navbar-toggler-icon"></span>
           </button>
 
-          <div className="collapse navbar-collapse" id="menuNova">
-            <div className="navbar-nav mx-auto encab text-center my-2 my-md-0">
-           
-            <Link to="/" className="nav-link">Inicio</Link>
-            <Link to="/salas" className="nav-link">Salas y Puestos</Link>
+          <div className={`collapse navbar-collapse ${menuAbierto ? 'show' : ''}`} id="menuNova">
+            <div className="navbar-nav mx-auto encab text-center my-2 my-xl-0">
+              <NavLink to="/" className="nav-link" onClick={cerrarMenu} end>
+                Inicio
+              </NavLink>
+              <NavLink to="/salas" className="nav-link" onClick={cerrarMenu}>
+                Salas y Puestos
+              </NavLink>
 
-           
-            {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
-            <>
-            <Link to="/panel" className="nav-link">Panel Operativo</Link>
-            <Link to="/detalles" className="nav-link">Detalle PC</Link>
-            </>
-            )}
+              {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
+                <>
+                  <NavLink to="/panel" className="nav-link" onClick={cerrarMenu}>
+                    Panel Operativo
+                  </NavLink>
+                  <NavLink to="/detalles" className="nav-link" onClick={cerrarMenu}>
+                    Detalle PC
+                  </NavLink>
+                </>
+              )}
 
-            
-            {usuario && usuario.rol === 'operador' && (
-             <>
-            <Link to="/reservas" className="nav-link">Reservar Puesto</Link>
-            <Link to="/sesiones" className="nav-link">Gestionar Sesión</Link>
-            <Link to="/incidencias" className="nav-link">Reportar Incidencia</Link>
-            </>
-            )}
+              {usuario && usuario.rol === 'operador' && (
+                <>
+                  <NavLink to="/reservas" className="nav-link" onClick={cerrarMenu}>
+                    Reservar Puesto
+                  </NavLink>
+                  <NavLink to="/sesiones" className="nav-link" onClick={cerrarMenu}>
+                    Gestionar Sesión
+                  </NavLink>
+                  <NavLink to="/incidencias" className="nav-link" onClick={cerrarMenu}>
+                    Reportar Incidencia
+                  </NavLink>
+                </>
+              )}
             </div>
 
-            <div className="d-flex justify-content-center align-items-center">
+            <div className="navbar-auth d-flex justify-content-center align-items-center">
               {usuario ? (
-                <div className="d-flex align-items-center gap-2">
+                <div className="d-flex align-items-center gap-2 flex-wrap justify-content-center">
                   <span className="badge bg-primary text-uppercase">
                     {usuario.rol}
                   </span>
-                  <span className="fw-bold">{usuario.nombre}</span>
+                  <span
+                    className="fw-bold navbar-usuario-nombre text-truncate"
+                    title={usuario.nombre}
+                  >
+                    {usuario.nombre}
+                  </span>
                   <button
-                    className="btn btn-sm btn-danger fw-bold ms-2"
-                    onClick={manejarSalida}
+                    className="btn btn-sm btn-danger fw-bold ms-1"
+                    onClick={() => {
+                      manejarSalida();
+                      cerrarMenu();
+                    }}
                   >
                     Salir
                   </button>
@@ -93,7 +119,10 @@ function Navbar() {
                 <div className="d-flex gap-2">
                   <button
                     className="log btn"
-                    onClick={() => setMostrarLogin(true)}
+                    onClick={() => {
+                      setMostrarLogin(true);
+                      cerrarMenu();
+                    }}
                   >
                     Login
                   </button>
@@ -101,6 +130,7 @@ function Navbar() {
                     to="/registro"
                     className="log btn"
                     style={{ backgroundColor: '#28a745' }}
+                    onClick={cerrarMenu}
                   >
                     Registrarse
                   </Link>
