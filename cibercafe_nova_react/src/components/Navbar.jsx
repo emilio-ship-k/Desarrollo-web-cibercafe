@@ -11,7 +11,7 @@ function Navbar() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
- 
+  
   useEffect(() => {
     setMenuAbierto(false);
   }, [pathname]);
@@ -31,8 +31,8 @@ function Navbar() {
     }
   };
 
-  const manejarSalida = () => {
-    cerrarSesion();
+  const manejarSalida = async () => {
+    await cerrarSesion();
     setEmail('');
     setPassword('');
   };

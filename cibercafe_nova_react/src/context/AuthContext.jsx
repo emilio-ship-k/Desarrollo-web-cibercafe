@@ -50,9 +50,15 @@ export function AuthProvider({ children }) {
     return datos.usuario;
   }
 
-  function cerrarSesion() {
-    borrarToken();
-    setUsuario(null);
+  async function cerrarSesion() {
+    try {
+      await api('/auth/logout', { metodo: 'POST' });
+    } catch (error) {
+      console.error('No se pudo cerrar la sesión en el servidor:', error.message);
+    } finally {
+      borrarToken();
+      setUsuario(null);
+    }
   }
 
   return (
