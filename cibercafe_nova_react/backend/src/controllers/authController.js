@@ -121,3 +121,17 @@ export async function perfil(req, res) {
     res.status(500).json({ mensaje: 'No se pudo obtener el perfil' });
   }
 }
+
+// cierra la sesion en el servidor
+export async function logout(req, res) {
+  try {
+    const usuario = await Usuario.findByIdAndUpdate(req.usuario.id, { $inc: { versionToken: 1 } });
+    if (!usuario) {
+      return res.status(404).json({ mensaje: 'Usuario no encontrado' });
+    }
+    res.status(204).end();
+  } catch (error) {
+    console.error('Error en logout:', error.message);
+    res.status(500).json({ mensaje: 'No se pudo cerrar la sesión' });
+  }
+}

@@ -14,10 +14,10 @@ export async function compararPassword(passwordPlano, hash) {
   return bcrypt.compare(passwordPlano, hash);
 }
 
-// Crea el token de sesión. Guarda solo el id y el rol del usuario, nunca la contraseña.
+// Crea el token de sesión. Guarda el id el rol y la versión del token del usuario
 export function crearToken(usuario) {
   return jwt.sign(
-    { id: usuario._id.toString(), rol: usuario.rol },
+    { id: usuario._id.toString(), rol: usuario.rol, v: usuario.versionToken ?? 0 },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '8h' }
   );

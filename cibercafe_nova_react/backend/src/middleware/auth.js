@@ -14,9 +14,13 @@ export async function autenticar(req, res, next) {
     const datos = verificarToken(token); 
 
     // Se consulta la base para usar el rol y estado actuales del usuario
-    const usuario = await Usuario.findById(datos.id).select('rol activo');
+    const usuario = await Usuario.findById(datos.id).select('rol activo versionToken');
     if (!usuario || !usuario.activo) {
       return res.status(401).json({ mensaje: 'La cuenta no existe o está desactivada' });
+    }
+    // Token cierre sesion
+    if ((datos.v ?? 0) !== (usuario.versionToken ?? 0)) {
+      return res.status(401).json({ mensaje: 'La sesión fue cerrada. Inicia sesión nuevamente' });
     }
 
     req.usuario = { id: usuario._id.toString(), rol: usuario.rol };

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { registrar, login, perfil } from '../controllers/authController.js';
+import { registrar, login, perfil, logout } from '../controllers/authController.js';
 import { autenticar } from '../middleware/auth.js';
 
 const router = Router();
@@ -10,5 +10,8 @@ router.post('/login', login);
 
 // Ruta protegida: primero pasa por el autenticador y luego llega a perfil
 router.get('/perfil', autenticar, perfil);
+
+// cierra la sesionn en el servidor 
+router.post('/logout', autenticar, logout);
 
 export default router;

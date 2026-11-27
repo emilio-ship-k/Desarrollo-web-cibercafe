@@ -10,6 +10,7 @@ const usuarioSchema = new mongoose.Schema( {
     // Control de intentos de login: tras 4 fallos seguidos la cuenta se bloquea 15 minutos
     intentosFallidos: { type: Number, default: 0 },
     bloqueadoHasta: { type: Date, default: null },
+    versionToken: { type: Number, default: 0 },
 },
     { timestamps: true }
 );
