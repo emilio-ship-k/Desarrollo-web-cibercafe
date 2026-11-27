@@ -11,7 +11,7 @@ function Navbar() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Cerrar el menú colapsable al cambiar de ruta
+ 
   useEffect(() => {
     setMenuAbierto(false);
   }, [pathname]);

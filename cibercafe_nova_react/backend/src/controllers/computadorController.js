@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
-import Computador, { ESTADOS_PC, TIPOS_PUESTO } from '../models/Computador.js';
+import Computador, { ESTADOS_PC, TIPOS_PUESTO, FILTRO_VIGENTES } from '../models/Computador.js';
 import Sala from '../models/Sala.js';
 import Reserva from '../models/Reserva.js';
 import Incidencia from '../models/Incidencia.js';
+import Sesion from '../models/Sesion.js';
 import { aplicarEstadoEfectivo } from '../utils/disponibilidad.js';
 import { registrarHistorial } from '../utils/historial.js';
 
@@ -10,7 +11,8 @@ import { registrarHistorial } from '../utils/historial.js';
 export async function listarComputadores(req, res) {
 try {
     const { sala, tipoPuesto, estado } = req.query;
-    const filtro = {};
+    // Solo los PCs vigentes: los dados de baja no aparecen en la lista normal
+    const filtro = { ...FILTRO_VIGENTES };
 
 if (sala) {
     if (!mongoose.isValidObjectId(sala)) {
@@ -92,8 +94,13 @@ try {
     if (!salaDoc) {
         return res.status(400).json({ mensaje: 'La sala indicada no existe' });
     }
-    if (await Computador.findOne({ codigo })) {
-        return res.status(409).json({ mensaje: 'Ya existe un computador con ese código' });
+    const mismoCodigo = await Computador.findOne({ codigo });
+    if (mismoCodigo) {
+        return res.status(409).json({
+            mensaje: mismoCodigo.activo === false
+                ? `El código ${codigo} pertenece a un computador dado de baja. Usa otro código`
+                : 'Ya existe un computador con ese código',
+        });
     }
 
     // El estado NO se toma de la petición: todo PC nuevo parte como Disponible
@@ -127,6 +134,9 @@ try {
     if (!computador) {
         return res.status(404).json({ mensaje: 'Computador no encontrado' });
     }
+    if (computador.activo === false) {
+        return res.status(409).json({ mensaje: `El computador ${computador.codigo} está dado de baja y no se puede editar` });
+    }
 
     const { nombre, sala, tipoPuesto, hardware } = req.body;
 
@@ -148,7 +158,7 @@ try {
         return res.status(400).json({ mensaje: 'La sala indicada no existe' });
     }
     if (!salaNueva._id.equals(computador.sala)) {
-        // Se busca el nombre de la sala anterior para que el historial sea legible
+       
         const salaAnterior = await Sala.findById(computador.sala);
         cambios.push(`sala: ${salaAnterior?.nombre ?? 'desconocida'} -> ${salaNueva.nombre}`);
         computador.sala = salaNueva._id;
@@ -170,7 +180,7 @@ try {
     }
     }
 
-    // Si no cambió nada, no se guarda ni se ensucia el historial
+  
     if (cambios.length > 0) {
         await computador.save();
         await registrarHistorial({
@@ -186,5 +196,70 @@ try {
 } catch (error) {
     console.error('Error al editar computador:', error.message);
     res.status(500).json({ mensaje: 'No se pudo editar el computador' });
+}
+}
+
+export async function listarBajas(req, res) {
+try {
+    const computadores = await Computador.find({ activo: false })
+        .populate('sala', 'nombre')
+        .sort({ fechaBaja: -1 });
+    res.json({ computadores });
+} catch (error) {
+    console.error('Error al listar computadores dados de baja:', error.message);
+    res.status(500).json({ mensaje: 'No se pudieron obtener los computadores dados de baja' });
+}
+}
+export async function darDeBajaComputador(req, res) {
+try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+        return res.status(400).json({ mensaje: 'El identificador del computador no es válido' });
+    }
+
+    const computador = await Computador.findById(id);
+    if (!computador) {
+        return res.status(404).json({ mensaje: 'Computador no encontrado' });
+    }
+    if (computador.activo === false) {
+        return res.status(409).json({ mensaje: `El computador ${computador.codigo} ya está dado de baja` });
+    }
+
+    
+    const sesionActiva = await Sesion.exists({ computador: computador._id, estado: 'activa' });
+    if (sesionActiva) {
+        return res.status(409).json({
+            mensaje: `El computador ${computador.codigo} tiene una sesión en curso. Finalízala antes de darlo de baja`,
+        });
+    }
+
+    
+    const reservasPendientes = await Reserva.countDocuments({
+        computador: computador._id,
+        estado: 'confirmada',
+        fin: { $gt: new Date() },
+    });
+    if (reservasPendientes > 0) {
+        return res.status(409).json({
+            mensaje: `El computador ${computador.codigo} tiene ${reservasPendientes} reserva(s) pendiente(s). Cancélalas antes de darlo de baja`,
+        });
+    }
+
+    computador.activo = false;
+    computador.fechaBaja = new Date();
+    await computador.save();
+
+    await registrarHistorial({
+        entidad: 'Computador',
+        entidadId: computador._id,
+        accion: 'baja',
+        usuario: req.usuario.id,
+        detalle: `${computador.codigo} dado de baja`,
+    });
+
+    res.status(204).end();
+} catch (error) {
+    console.error('Error al dar de baja el computador:', error.message);
+    res.status(500).json({ mensaje: 'No se pudo dar de baja el computador' });
 }
 }

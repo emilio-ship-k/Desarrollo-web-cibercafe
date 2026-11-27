@@ -47,6 +47,9 @@ try {
     if (!computador) {
     return res.status(404).json({ mensaje: 'Computador no encontrado' });
     }
+    if (computador.activo === false) {
+    return res.status(409).json({ mensaje: `El computador ${computador.codigo} está dado de baja y no puede iniciar sesiones` });
+    }
     if (computador.estado === 'Fuera_de_servicio') {
     return res.status(409).json({
         mensaje: `El computador ${computador.codigo} está fuera de servicio y no puede iniciar sesiones`,
@@ -88,7 +91,7 @@ try {
 
     // Se ocupa el PC en un solo paso: si otro operador lo tomó justo antes, no se encuentra y se rechaza
     const ocupado = await Computador.findOneAndUpdate(
-    { _id: computador._id, estado: { $nin: ['En_uso', 'Fuera_de_servicio'] } },
+    { _id: computador._id, activo: { $ne: false }, estado: { $nin: ['En_uso', 'Fuera_de_servicio'] } },
     { estado: 'En_uso', motivo: MOTIVO_EN_USO },
     { new: true }
     );

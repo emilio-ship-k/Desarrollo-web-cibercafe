@@ -54,6 +54,10 @@ export async function reportarIncidencia(req, res) {
         if (!computador) {
             return res.status(404).json({ mensaje: 'Computador no encontrado' });
         }
+        
+        if (computador.activo === false) {
+            return res.status(409).json({ mensaje: `El computador ${computador.codigo} está dado de baja y no admite incidencias nuevas` });
+        }
 
         const incidencia = await Incidencia.create({
         computador: computador._id,

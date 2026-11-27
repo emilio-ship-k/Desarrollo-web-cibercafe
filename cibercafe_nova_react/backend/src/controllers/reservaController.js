@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import Reserva from '../models/Reserva.js';
 import Cliente from '../models/Cliente.js';
-import Computador, { TIPOS_PUESTO } from '../models/Computador.js';
+import Computador, { TIPOS_PUESTO, FILTRO_VIGENTES } from '../models/Computador.js';
 import { buscarReservaEnConflicto, buscarSesionesEnConflicto } from '../utils/disponibilidad.js';
 import { registrarHistorial } from '../utils/historial.js';
 
@@ -40,8 +40,8 @@ try {
     return res.status(400).json({ mensaje: 'El fin debe ser posterior al inicio' });
     }
 
-    // Los PCs fuera de servicio no se pueden reservar, así que se excluyen desde el principio
-    const filtro = { estado: { $ne: 'Fuera_de_servicio' } };
+    // Los PCs fuera de servicio o dados de baja no se pueden reservar, así que se excluyen desde el principio
+    const filtro = { ...FILTRO_VIGENTES, estado: { $ne: 'Fuera_de_servicio' } };
     if (sala) {
     if (!mongoose.isValidObjectId(sala)) {
         return res.status(400).json({ mensaje: 'El identificador de la sala no es válido' });
@@ -128,6 +128,9 @@ try {
     const computador = await Computador.findById(computadorId);
     if (!computador) {
     return res.status(404).json({ mensaje: 'Computador no encontrado' });
+    }
+    if (computador.activo === false) {
+    return res.status(409).json({ mensaje: `El computador ${computador.codigo} está dado de baja y no puede reservarse` });
     }
     if (computador.estado === 'Fuera_de_servicio') {
     return res.status(409).json({
