@@ -15,6 +15,7 @@ function Panel({ setPcActual }) {
   const [incidencias, setIncidencias] = useState([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [listo, setListo] = useState(false);
   const [ahora, setAhora] = useState(() => Date.now());
   const [recarga, setRecarga] = useState(0);
 
@@ -49,6 +50,7 @@ function Panel({ setPcActual }) {
         setProximasReservas(reservas);
         setIncidencias(abiertas);
         setError('');
+        setListo(true);
       })
       .catch((err) => activo && setError(err.message))
       .finally(() => activo && setCargando(false));
@@ -83,9 +85,27 @@ function Panel({ setPcActual }) {
     <main className="panel-main">
       <h3 className="subtitulo-panel">Disponibilidad general</h3>
 
-      {error && <div className="alert alert-danger">{error}</div>}
-      {cargando && !error && <p>Cargando panel...</p>}
+      {error && (
+        <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+          <span className="me-auto">
+            {listo ? `No se pudo actualizar el panel : ${error}` : error}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            onClick={() => {
+              setCargando(true);
+              setRecarga((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {cargando && !listo && !error && <p role="status">Cargando panel...</p>}
 
+      {listo && (
+      <>
       <section id="flexbox_resumen">
         <Link to="/salas" className="link-resum" title="Ir a Salas y Puestos">
           <article className="resum">
@@ -239,6 +259,8 @@ function Panel({ setPcActual }) {
           </ul>
         </section>
       </div>
+      </>
+      )}
     </main>
   );
 }

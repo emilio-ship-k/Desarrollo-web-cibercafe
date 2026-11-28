@@ -14,6 +14,8 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const [pcSeleccionado, setPcSeleccionado] = useState(null);
   const [clientes, setClientes] = useState([]);
   const [misReservas, setMisReservas] = useState([]);
+  const [cargandoMisReservas, setCargandoMisReservas] = useState(true);
+  const [errorMisReservas, setErrorMisReservas] = useState('');
   const [recargaReservas, setRecargaReservas] = useState(0);
   const [cancelandoId, setCancelandoId] = useState(null);
   const [aviso, setAviso] = useState('');
@@ -47,8 +49,13 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
     if (!esCliente) return;
     let activo = true;
     obtenerReservas({ orden: 'asc' })
-      .then((datos) => activo && setMisReservas(datos))
-      .catch((err) => activo && setAviso(err.message));
+      .then((datos) => {
+        if (!activo) return;
+        setMisReservas(datos);
+        setErrorMisReservas('');
+      })
+      .catch((err) => activo && setErrorMisReservas(err.message))
+      .finally(() => activo && setCargandoMisReservas(false));
     return () => {
       activo = false;
     };
@@ -198,12 +205,30 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
 
       {esCliente && (
         <div className="mt-4">
-          <TablaReservas
-            reservas={misReservas}
-            esPersonal={false}
-            onCancelar={cancelarPropia}
-            cancelandoId={cancelandoId}
-          />
+          {cargandoMisReservas ? (
+            <p className="text-muted" role="status">Cargando tus reservas...</p>
+          ) : errorMisReservas ? (
+            <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+              <span className="me-auto">No se pudieron cargar tus reservas: {errorMisReservas}</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-danger"
+                onClick={() => {
+                  setCargandoMisReservas(true);
+                  setRecargaReservas((n) => n + 1);
+                }}
+              >
+                Reintentar
+              </button>
+            </div>
+          ) : (
+            <TablaReservas
+              reservas={misReservas}
+              esPersonal={false}
+              onCancelar={cancelarPropia}
+              cancelandoId={cancelandoId}
+            />
+          )}
         </div>
       )}
 

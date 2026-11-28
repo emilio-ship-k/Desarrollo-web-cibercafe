@@ -4,7 +4,7 @@ function TablaReservasEspera({ reservas }) {
   return (
     <div className="tarjeta-sesion">
       <div className="tarjeta-reserva-header">
-        <span>PrÃ³ximas Reservas en Espera ({reservas.length})</span>
+        <span>Próximas Reservas en Espera ({reservas.length})</span>
         <Link to="/reservas" className="btn btn-sm btn-outline-dark py-0 fw-bold">
           Gestionar Reservas -&gt;
         </Link>
@@ -20,6 +20,13 @@ function TablaReservasEspera({ reservas }) {
             </tr>
           </thead>
           <tbody>
+            {reservas.length === 0 && (
+              <tr>
+                <td colSpan="4" className="text-center py-4 text-muted">
+                  No hay reservas próximas.
+                </td>
+              </tr>
+            )}
             {reservas.map((r) => (
               <tr key={r.id}>
                 <td data-label="Puesto" className="fw-bold">{r.puesto}</td>

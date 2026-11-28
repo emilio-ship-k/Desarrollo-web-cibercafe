@@ -33,6 +33,8 @@ function Sesiones({ listaPcs = [], recargar }) {
   const [cobroPendiente, setCobroPendiente] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [trabajandoId, setTrabajandoId] = useState(null);
+  const [cargandoListas, setCargandoListas] = useState(true);
+  const [errorListas, setErrorListas] = useState('');
 
   const pcsParaSesion = listaPcs.filter((pc) => pc.estado === 'Disponible' || pc.estado === 'Reservado');
 
@@ -53,12 +55,14 @@ function Sesiones({ listaPcs = [], recargar }) {
 
   useEffect(() => {
     let activo = true;
-    obtenerSesiones({ estado: 'activa' })
-      .then((datos) => activo && setSesiones(datos))
-      .catch((error) => activo && setErrorValidacion(error.message));
-    obtenerReservas({ estado: 'confirmada', desde: new Date().toISOString(), orden: 'asc' })
-      .then((datos) => {
+    Promise.all([
+      obtenerSesiones({ estado: 'activa' }),
+      obtenerReservas({ estado: 'confirmada', desde: new Date().toISOString(), orden: 'asc' }),
+    ])
+      .then(([activas, datos]) => {
         if (!activo) return;
+        setSesiones(activas);
+        setErrorListas('');
         setProximasReservas(
           datos.slice(0, 10).map((r) => ({
             id: r._id,
@@ -69,7 +73,8 @@ function Sesiones({ listaPcs = [], recargar }) {
           }))
         );
       })
-      .catch((error) => activo && setErrorValidacion(error.message));
+      .catch((error) => activo && setErrorListas(error.message))
+      .finally(() => activo && setCargandoListas(false));
     return () => {
       activo = false;
     };
@@ -235,15 +240,35 @@ function Sesiones({ listaPcs = [], recargar }) {
         </div>
       </div>
 
-      <TablaSesiones
-        sesiones={sesiones}
-        ahora={ahora}
-        onExtender={extenderTiempo}
-        onCobrar={setCobroPendiente}
-        trabajandoId={trabajandoId}
-      />
+      {cargandoListas ? (
+        <p className="text-muted" role="status">Cargando sesiones y reservas...</p>
+      ) : errorListas ? (
+        <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+          <span className="me-auto">{errorListas}</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger"
+            onClick={() => {
+              setCargandoListas(true);
+              setRecarga((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : (
+        <>
+          <TablaSesiones
+            sesiones={sesiones}
+            ahora={ahora}
+            onExtender={extenderTiempo}
+            onCobrar={setCobroPendiente}
+            trabajandoId={trabajandoId}
+          />
 
-      <TablaReservasEspera reservas={proximasReservas} />
+          <TablaReservasEspera reservas={proximasReservas} />
+        </>
+      )}
     </main>
   );
 }
