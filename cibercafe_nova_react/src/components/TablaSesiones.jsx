@@ -34,17 +34,17 @@ function TablaSesiones({ sesiones, ahora, onExtender, onCobrar, trabajandoId }) 
                 const excedida = ahora > new Date(s.finPrevisto).getTime();
                 return (
                   <tr key={s._id}>
-                    <td className="fw-bold">{s.computador?.nombre ?? 'PC eliminado'}</td>
-                    <td>{s.cliente?.nombre ?? '-'}</td>
-                    <td>{new Date(s.inicio).toLocaleTimeString('es-CL', HORA)}</td>
-                    <td>{formatearDuracion(minutos)}</td>
-                    <td className={excedida ? 'text-danger fw-bold' : ''}>
+                    <td data-label="Puesto" className="fw-bold">{s.computador?.nombre ?? 'PC eliminado'}</td>
+                    <td data-label="Cliente">{s.cliente?.nombre ?? '-'}</td>
+                    <td data-label="Inicio">{new Date(s.inicio).toLocaleTimeString('es-CL', HORA)}</td>
+                    <td data-label="Tiempo Usado">{formatearDuracion(minutos)}</td>
+                    <td data-label="Previsto hasta" className={excedida ? 'text-danger fw-bold' : ''}>
                       {new Date(s.finPrevisto).toLocaleTimeString('es-CL', HORA)}
                     </td>
-                    <td className="text-primary fw-bold">
+                    <td data-label="Subtotal" className="text-primary fw-bold">
                       {formatearPesos(montoEstimado(s.precioPorHora, minutos))}
                     </td>
-                    <td>
+                    <td data-label="Acciones">
                       <div className="acciones-grupo">
                         <button
                           type="button"

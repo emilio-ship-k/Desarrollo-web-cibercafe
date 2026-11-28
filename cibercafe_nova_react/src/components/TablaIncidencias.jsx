@@ -64,27 +64,27 @@ function TablaIncidencias({ incidencias, onResolver }) {
                 const { tipo, prioridad, texto } = separarDescripcion(inc.descripcion);
                 return [
                   <tr key={inc._id}>
-                    <td className="fw-bold">{inc.computador?.nombre ?? 'PC eliminado'}</td>
-                    <td>{tipo}</td>
-                    <td>
+                    <td data-label="Puesto" className="fw-bold">{inc.computador?.nombre ?? 'PC eliminado'}</td>
+                    <td data-label="Tipo de Falla">{tipo}</td>
+                    <td data-label="Descripción">
                       {texto}
                       {!abierta && inc.resolucion && (
                         <div className="small text-muted mt-1">Resolución: {inc.resolucion}</div>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Prioridad">
                       <span className={claseBadgePrioridad(prioridad)}>{prioridad}</span>
                     </td>
-                    <td>
+                    <td data-label="Reportada">
                       <div>{new Date(inc.createdAt).toLocaleString('es-CL', FECHA)}</div>
                       <div className="small text-muted">{inc.reportadaPor?.nombre ?? '-'}</div>
                     </td>
-                    <td>
+                    <td data-label="Estado">
                       <span className={abierta ? 'badge bg-danger' : 'badge bg-success'}>
                         {abierta ? 'Abierta' : 'Resuelta'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td data-label="Acción" style={{ textAlign: 'right' }}>
                       {abierta ? (
                         <button
                           type="button"

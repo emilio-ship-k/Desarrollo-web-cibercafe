@@ -122,3 +122,58 @@
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 575.98px) {
+  .tabla-base {
+    min-width: 0;
+  }
+
+  .tabla-base thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .tabla-base,
+  .tabla-base tbody,
+  .tabla-base tr,
+  .tabla-base td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla-base tr {
+    border-bottom: 1px solid #dee2e6;
+    padding: 0.5rem 0;
+  }
+
+  .tabla-base td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    text-align: right !important;
+    border: 0;
+    padding: 0.3rem 0.9rem;
+  }
+
+  .tabla-base td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 700;
+    color: #6c757d;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .tabla-base td:not([data-label]) {
+    justify-content: center;
+    text-align: center !important;
+  }
+
+  .acciones-grupo {
+    justify-content: flex-end;
+    white-space: normal;
+  }
+}
