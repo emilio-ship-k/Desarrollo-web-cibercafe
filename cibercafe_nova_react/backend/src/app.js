@@ -11,12 +11,16 @@ import sesionRoutes from './routes/sesionRoutes.js';
 import usuarioRoutes from './routes/usuarioRoutes.js';
 import historialRoutes from './routes/historialRoutes.js';
 import resumenRoutes from './routes/resumenRoutes.js';
+import { validarCamposTexto } from './middleware/validarCuerpo.js';
+import { manejarErrores } from './middleware/manejarErrores.js';
 
 
 const app = express();
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173' }));
 app.use(express.json());
+// Rechaza con 400 los campos de texto que llegan con otro tipo (número, lista, null...)
+app.use(validarCamposTexto);
 
 // Ruta de prueba: sirve para comprobar que la API está viva
 app.get('/api/health', (req, res) => {
@@ -55,5 +59,8 @@ app.use('/api/resumen', resumenRoutes);
 app.use((req, res) => {
     res.status(404).json({ mensaje: 'Ruta no encontrada' });
 });
+
+// Manejador de errores: siempre al final, responde en JSON
+app.use(manejarErrores);
 
 export default app;
