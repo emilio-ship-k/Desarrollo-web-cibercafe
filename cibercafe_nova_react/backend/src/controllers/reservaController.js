@@ -1,11 +1,31 @@
 import mongoose from 'mongoose';
 import Reserva from '../models/Reserva.js';
 import Cliente from '../models/Cliente.js';
+import Sesion from '../models/Sesion.js';
 import Computador, { TIPOS_PUESTO, FILTRO_VIGENTES } from '../models/Computador.js';
 import { buscarReservaEnConflicto, buscarSesionesEnConflicto } from '../utils/disponibilidad.js';
 import { registrarHistorial } from '../utils/historial.js';
 
-const ESTADOS_RESERVA = ['confirmada', 'cancelada', 'completada'];
+const ESTADOS_RESERVA = ['confirmada', 'cancelada', 'completada', 'vencida'];
+
+async function aplicarEstadoVencida(reservas) {
+    const ahora = new Date();
+    const pasadas = reservas.filter((r) => r.estado === 'confirmada' && r.fin <= ahora);
+
+    let conSesionActiva = new Set();
+    if (pasadas.length > 0) {
+    const ids = await Sesion.find({ reserva: { $in: pasadas.map((r) => r._id) }, estado: 'activa' }).distinct('reserva');
+    conSesionActiva = new Set(ids.map(String));
+    }
+
+    return reservas.map((r) => {
+    const reserva = r.toObject();
+    if (reserva.estado === 'confirmada' && reserva.fin <= ahora && !conSesionActiva.has(String(reserva._id))) {
+        reserva.estado = 'vencida';
+    }
+    return reserva;
+    });
+}
 const TOLERANCIA_MIN = 5; // minutos de margen para reservas que empiezan "ahora"
 const ZONA_HORARIA = 'America/Santiago';
 
@@ -198,7 +218,8 @@ try {
     if (!ESTADOS_RESERVA.includes(estado)) {
         return res.status(400).json({ mensaje: `Estado inválido. Usa: ${ESTADOS_RESERVA.join(', ')}` });
     }
-    filtro.estado = estado;
+    // En la base, una vencida sigue guardada como confirmada
+    filtro.estado = estado === 'vencida' ? 'confirmada' : estado;
     }
     if (computador) {
     if (!mongoose.isValidObjectId(computador)) {
@@ -213,16 +234,25 @@ try {
     if (!fechaDesde) return res.status(400).json({ mensaje: 'La fecha "desde" no es válida' });
     filtro.fin = { $gt: fechaDesde };
     }
+    
+    if (estado === 'vencida') {
+    filtro.fin = { ...filtro.fin, $lte: new Date() };
+    }
     if (hasta) {
     const fechaHasta = parsearFecha(hasta);
     if (!fechaHasta) return res.status(400).json({ mensaje: 'La fecha "hasta" no es válida' });
     filtro.inicio = { $lt: fechaHasta };
     }
 
-    const reservas = await Reserva.find(filtro)
+    const encontradas = await Reserva.find(filtro)
     .populate('computador', 'codigo nombre')
     .populate('cliente', 'nombre')
     .sort({ inicio: orden === 'asc' ? 1 : -1 });
+
+    let reservas = await aplicarEstadoVencida(encontradas);
+    if (estado === 'confirmada' || estado === 'vencida') {
+    reservas = reservas.filter((r) => r.estado === estado);
+    }
 
     res.json({ reservas });
 } catch (error) {
@@ -256,6 +286,10 @@ try {
 
     if (reserva.estado !== 'confirmada') {
     return res.status(409).json({ mensaje: `La reserva ya está ${reserva.estado}` });
+    }
+
+    if (reserva.fin <= new Date()) {
+    return res.status(409).json({ mensaje: 'La reserva ya está vencida y no se puede cancelar' });
     }
 
     reserva.estado = 'cancelada';

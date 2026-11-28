@@ -76,7 +76,18 @@ export async function obtenerResumen(req, res) {
                 Sesion.countDocuments({ estado: 'activa' }),
                 Reserva.aggregate([
                     { $match: { inicio: rango } },
-                    { $group: { _id: '$estado', cantidad: { $sum: 1 } } },
+                   {
+                        $group: {
+                            _id: {
+                                $cond: [
+                                    { $and: [{ $eq: ['$estado', 'confirmada'] }, { $lte: ['$fin', new Date()] }] },
+                                    'vencida',
+                                    '$estado',
+                                ],
+                            },
+                            cantidad: { $sum: 1 },
+                        },
+                    },
                 ]),
                 Incidencia.find({ createdAt: rango }).select('estado createdAt fechaResolucion'),
                 Incidencia.countDocuments({ estado: 'abierta' }),
@@ -95,10 +106,10 @@ export async function obtenerResumen(req, res) {
             enCurso: sesionesEnCurso,
         };
 
-        // Reservas: siempre aparecen los tres estados, aunque sea con 0
-        const reservas = { confirmada: 0, cancelada: 0, completada: 0 };
+        // Reservas 
+        const reservas = { confirmada: 0, vencida: 0, cancelada: 0, completada: 0 };
         for (const grupo of reservasPorEstado) reservas[grupo._id] = grupo.cantidad;
-        reservas.total = reservas.confirmada + reservas.cancelada + reservas.completada;
+        reservas.total = reservas.confirmada + reservas.vencida + reservas.cancelada + reservas.completada;
 
         // Incidencias 
         const resueltas = incidenciasDelPeriodo.filter((i) => i.estado === 'resuelta' && i.fechaResolucion);

@@ -18,9 +18,20 @@ export function horarioInicial() {
   return { fecha, horaInicio: hora(inicio), horaFin: hora(fin) };
 }
 
+// Orden de reservas 
+export function ordenarReservas(reservas) {
+  const proximas = reservas
+    .filter((r) => r.estado === 'confirmada')
+    .sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+  const resto = reservas
+    .filter((r) => r.estado !== 'confirmada')
+    .sort((a, b) => new Date(b.inicio) - new Date(a.inicio));
+  return [...proximas, ...resto];
+}
+
 export async function obtenerReservas(params) {
   const datos = await api('/reservas', { params });
-  return datos.reservas;
+  return ordenarReservas(datos.reservas);
 }
 
 export async function obtenerDisponibles(inicio, fin) {
