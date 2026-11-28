@@ -117,8 +117,8 @@ function Incidencias({ listaPcs = [], recargar }) {
           <form onSubmit={registrarIncidencia}>
             <div className="row g-3 align-items-end">
               <div className="col-12 col-md-3">
-                <label className="form-label small fw-bold mb-1">Puesto afectado:</label>
-                <select
+                <label htmlFor="incidencia-puesto-afectado" className="form-label small fw-bold mb-1">Puesto afectado:</label>
+                <select id="incidencia-puesto-afectado"
                   className="form-select form-select-sm"
                   value={computadorId}
                   onChange={(e) => setComputadorId(e.target.value)}
@@ -133,8 +133,8 @@ function Incidencias({ listaPcs = [], recargar }) {
               </div>
 
               <div className="col-6 col-md-3">
-                <label className="form-label small fw-bold mb-1">Tipo de problema:</label>
-                <select
+                <label htmlFor="incidencia-tipo-de-problema" className="form-label small fw-bold mb-1">Tipo de problema:</label>
+                <select id="incidencia-tipo-de-problema"
                   className="form-select form-select-sm"
                   value={tipo}
                   onChange={(e) => setTipo(e.target.value)}
@@ -147,8 +147,8 @@ function Incidencias({ listaPcs = [], recargar }) {
               </div>
 
               <div className="col-6 col-md-2">
-                <label className="form-label small fw-bold mb-1">Prioridad:</label>
-                <select
+                <label htmlFor="incidencia-prioridad" className="form-label small fw-bold mb-1">Prioridad:</label>
+                <select id="incidencia-prioridad"
                   className="form-select form-select-sm"
                   value={prioridad}
                   onChange={(e) => setPrioridad(e.target.value)}
@@ -160,8 +160,8 @@ function Incidencias({ listaPcs = [], recargar }) {
               </div>
 
               <div className="col-12 col-md-4">
-                <label className="form-label small fw-bold mb-1">Detalle del fallo:</label>
-                <input
+                <label htmlFor="incidencia-detalle-del-fallo" className="form-label small fw-bold mb-1">Detalle del fallo:</label>
+                <input id="incidencia-detalle-del-fallo"
                   type="text"
                   className="form-control form-control-sm"
                   placeholder="Ej: Tecla W no responde..."

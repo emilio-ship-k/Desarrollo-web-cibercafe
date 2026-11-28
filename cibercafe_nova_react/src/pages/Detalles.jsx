@@ -207,6 +207,7 @@ function Detalles({ equipo, recargar }) {
                         <input
                           type="text"
                           className="form-control form-control-sm"
+                          aria-label="Resolución de la incidencia"
                           placeholder="¿Qué se hizo para repararlo?"
                           value={resolucion}
                           onChange={(e) => setResolucion(e.target.value)}
@@ -239,8 +240,8 @@ function Detalles({ equipo, recargar }) {
             <form onSubmit={manejarReporte}>
               <div className="row g-2 mb-2">
                 <div className="col-6 col-md-4">
-                  <label className="small fw-bold mb-1 d-block">Tipo:</label>
-                  <select
+                  <label htmlFor="detalle-tipo" className="small fw-bold mb-1 d-block">Tipo:</label>
+                  <select id="detalle-tipo"
                     className="form-select form-select-sm"
                     value={tipo}
                     onChange={(e) => setTipo(e.target.value)}
@@ -252,8 +253,8 @@ function Detalles({ equipo, recargar }) {
                   </select>
                 </div>
                 <div className="col-6 col-md-3">
-                  <label className="small fw-bold mb-1 d-block">Prioridad:</label>
-                  <select
+                  <label htmlFor="detalle-prioridad" className="small fw-bold mb-1 d-block">Prioridad:</label>
+                  <select id="detalle-prioridad"
                     className="form-select form-select-sm"
                     value={prioridad}
                     onChange={(e) => setPrioridad(e.target.value)}
@@ -264,8 +265,8 @@ function Detalles({ equipo, recargar }) {
                   </select>
                 </div>
                 <div className="col-12 col-md-5">
-                  <label className="small fw-bold mb-1 d-block">Detalle del fallo:</label>
-                  <input
+                  <label htmlFor="detalle-detalle-del-fallo" className="small fw-bold mb-1 d-block">Detalle del fallo:</label>
+                  <input id="detalle-detalle-del-fallo"
                     type="text"
                     className="form-control form-control-sm"
                     placeholder="Ej: Teclado con teclas sin respuesta..."

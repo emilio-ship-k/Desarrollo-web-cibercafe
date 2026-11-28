@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
 import { useAuth } from '../context/authContexto';
@@ -12,20 +12,42 @@ function Navbar() {
   const menuAbierto = menuAbiertoEn === pathname;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [errorLogin, setErrorLogin] = useState('');
+  const [ingresando, setIngresando] = useState(false);
 
   const cerrarMenu = () => setMenuAbiertoEn(null);
 
   const manejarIngreso = async (e) => {
     e.preventDefault();
 
+    setErrorLogin('');
+    setIngresando(true);
     try {
       await iniciarSesion(email, password);
       setMostrarLogin(false);
       setEmail('');
       setPassword('');
     } catch (error) {
-      alert(`Fallo al iniciar sesión: ${error.message}`);
+      // Se muestra dentro del popup (ej: credenciales incorrectas o cuenta bloqueada)
+      setErrorLogin(error.message);
+    } finally {
+      setIngresando(false);
     }
+  };
+
+  // Mientras el popup de login está abierto, la tecla Escape lo cierra (sin importar dónde esté el foco)
+  useEffect(() => {
+    if (!mostrarLogin) return;
+    const alPresionar = (e) => {
+      if (e.key === 'Escape') setMostrarLogin(false);
+    };
+    document.addEventListener('keydown', alPresionar);
+    return () => document.removeEventListener('keydown', alPresionar);
+  }, [mostrarLogin]);
+
+  const abrirLogin = () => {
+    setErrorLogin('');
+    setMostrarLogin(true);
   };
 
   const manejarSalida = async () => {
@@ -69,19 +91,11 @@ function Navbar() {
                   <NavLink to="/panel" className="nav-link" onClick={cerrarMenu}>
                     Panel Operativo
                   </NavLink>
-                  <NavLink to="/detalles" className="nav-link" onClick={cerrarMenu}>
-                    Detalle PC
-                  </NavLink>
                 </>
               )}
 
-              {usuario && usuario.rol === 'administrador' && (
-                <NavLink to="/equipos" className="nav-link" onClick={cerrarMenu}>
-                  Equipos
-                </NavLink>
-              )}
-
-              {usuario && usuario.rol === 'operador' && (
+              {/* Funciones de atención: operador y administrador */}
+              {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
                 <>
                   <NavLink to="/reservas" className="nav-link" onClick={cerrarMenu}>
                     Reservar Puesto
@@ -93,6 +107,13 @@ function Navbar() {
                     Reportar Incidencia
                   </NavLink>
                 </>
+              )}
+
+              {/* Solo administrador */}
+              {usuario && usuario.rol === 'administrador' && (
+                <NavLink to="/equipos" className="nav-link" onClick={cerrarMenu}>
+                  Equipos
+                </NavLink>
               )}
             </div>
 
@@ -123,7 +144,7 @@ function Navbar() {
                   <button
                     className="log btn"
                     onClick={() => {
-                      setMostrarLogin(true);
+                      abrirLogin();
                       cerrarMenu();
                     }}
                   >
@@ -147,13 +168,22 @@ function Navbar() {
       {/* Popup de Login */}
       {mostrarLogin && (
         <div className="login_backdrop">
-          <div className="login_1 shadow-lg">
+          <div className="login_1 shadow-lg" role="dialog" aria-modal="true" aria-labelledby="login-titulo">
             <form onSubmit={manejarIngreso}>
-              <h4>Iniciar Sesión</h4>
+              <h4 id="login-titulo">Iniciar Sesión</h4>
+
+              {errorLogin && (
+                <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
+                  {errorLogin}
+                </div>
+              )}
 
               <div className="input-wrapper">
-                <i className="fa-solid fa-envelope"></i>
+                <i className="fa-solid fa-envelope" aria-hidden="true"></i>
+                <label htmlFor="login-email" className="visually-hidden">Correo</label>
                 <input
+                  id="login-email"
+                  autoFocus
                   type="email"
                   name="email"
                   placeholder="Correo"
@@ -164,8 +194,10 @@ function Navbar() {
               </div>
 
               <div className="input-wrapper">
-                <i className="fa-solid fa-lock"></i>
+                <i className="fa-solid fa-lock" aria-hidden="true"></i>
+                <label htmlFor="login-password" className="visually-hidden">Contraseña</label>
                 <input
+                  id="login-password"
                   type="password"
                   name="password"
                   placeholder="Contraseña"
@@ -176,7 +208,9 @@ function Navbar() {
               </div>
 
               <div className="button">
-                <button type="submit">Ingresar</button>
+                <button type="submit" disabled={ingresando}>
+                  {ingresando ? 'Ingresando...' : 'Ingresar'}
+                </button>
               </div>
             </form>
 

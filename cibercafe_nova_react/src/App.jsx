@@ -92,7 +92,7 @@ function App() {
         } />
 
         <Route path="/reservas" element={
-          <ProtecionRutas rolesPermitidos={['operador']}>
+          <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
             <Reservas />
           </ProtecionRutas>
         } />
@@ -100,7 +100,7 @@ function App() {
         {/* operador Y administrador */}
         <Route path="/panel" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
-            <Panel setPcActual={setPcActual} />
+              <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
 
@@ -112,13 +112,13 @@ function App() {
 
         {/*ruta de OPERADOR */}
         <Route path="/sesiones" element={
-          <ProtecionRutas rolesPermitidos={['operador']}>
+          <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
             <Sesiones listaPcs={listaPcs} recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
 
         <Route path="/incidencias" element={
-          <ProtecionRutas rolesPermitidos={['operador']}>
+          <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
             <Incidencias listaPcs={listaPcs} recargar={recargarPuestos} />
           </ProtecionRutas>
         } />

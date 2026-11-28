@@ -106,7 +106,8 @@ function TablaIncidencias({ incidencias, onResolver }) {
                           <input
                             type="text"
                             className="form-control form-control-sm"
-                            placeholder="¿Qué se hizo para repararlo?"
+                            aria-label="Resolución de la incidencia"
+                          placeholder="¿Qué se hizo para repararlo?"
                             value={resolucion}
                             onChange={(e) => setResolucion(e.target.value)}
                             autoFocus

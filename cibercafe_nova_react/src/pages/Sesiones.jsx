@@ -198,8 +198,8 @@ function Sesiones({ listaPcs = [], recargar }) {
           <form onSubmit={registrarSesion}>
             <div className="row g-3 align-items-end">
               <div className="col-12 col-md-4">
-                <label className="form-label small fw-bold mb-1">Puesto disponible:</label>
-                <select className="form-select form-select-sm" value={computadorId} onChange={(e) => setComputadorId(e.target.value)}>
+                <label htmlFor="sesion-puesto-disponible" className="form-label small fw-bold mb-1">Puesto disponible:</label>
+                <select id="sesion-puesto-disponible" className="form-select form-select-sm" value={computadorId} onChange={(e) => setComputadorId(e.target.value)}>
                   <option value="">Selecciona un puesto ({pcsParaSesion.length} disponibles)</option>
                   {pcsParaSesion.map((pc) => (
                     <option key={pc._id} value={pc._id}>
@@ -209,8 +209,8 @@ function Sesiones({ listaPcs = [], recargar }) {
                 </select>
               </div>
               <div className="col-12 col-md-4">
-                <label className="form-label small fw-bold mb-1">Cliente:</label>
-                <select className="form-select form-select-sm" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
+                <label htmlFor="sesion-cliente" className="form-label small fw-bold mb-1">Cliente:</label>
+                <select id="sesion-cliente" className="form-select form-select-sm" value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
                   <option value="">Selecciona un cliente</option>
                   {clientes.map((c) => (
                     <option key={c._id} value={c._id}>{c.nombre}</option>
@@ -218,8 +218,8 @@ function Sesiones({ listaPcs = [], recargar }) {
                 </select>
               </div>
               <div className="col-6 col-md-2">
-                <label className="form-label small fw-bold mb-1">Tiempo previsto:</label>
-                <select className="form-select form-select-sm" value={minutos} onChange={(e) => setMinutos(e.target.value)}>
+                <label htmlFor="sesion-tiempo-previsto" className="form-label small fw-bold mb-1">Tiempo previsto:</label>
+                <select id="sesion-tiempo-previsto" className="form-select form-select-sm" value={minutos} onChange={(e) => setMinutos(e.target.value)}>
                   {OPCIONES_MINUTOS.map((m) => (
                     <option key={m} value={m}>{formatearDuracion(m)}</option>
                   ))}

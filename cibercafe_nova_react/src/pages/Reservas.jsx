@@ -168,8 +168,8 @@ function Reservas() {
             <div className="row g-3 align-items-end">
               {esPersonal && (
                 <div className="col-12 col-md-3">
-                  <label className="form-label small fw-bold mb-1">Cliente:</label>
-                  <select
+                  <label htmlFor="reserva-cliente" className="form-label small fw-bold mb-1">Cliente:</label>
+                  <select id="reserva-cliente"
                     className="form-select form-select-sm"
                     value={clienteId}
                     onChange={(e) => setClienteId(e.target.value)}
@@ -185,8 +185,8 @@ function Reservas() {
               )}
 
               <div className="col-6 col-md-2">
-                <label className="form-label small fw-bold mb-1">Fecha:</label>
-                <input
+                <label htmlFor="reserva-fecha" className="form-label small fw-bold mb-1">Fecha:</label>
+                <input id="reserva-fecha"
                   type="date"
                   className="form-control form-control-sm"
                   min={hoy}
@@ -197,8 +197,8 @@ function Reservas() {
               </div>
 
               <div className="col-3 col-md-2">
-                <label className="form-label small fw-bold mb-1">Desde:</label>
-                <input
+                <label htmlFor="reserva-desde" className="form-label small fw-bold mb-1">Desde:</label>
+                <input id="reserva-desde"
                   type="time"
                   className="form-control form-control-sm"
                   value={horaInicio}
@@ -208,8 +208,8 @@ function Reservas() {
               </div>
 
               <div className="col-3 col-md-2">
-                <label className="form-label small fw-bold mb-1">Hasta:</label>
-                <input
+                <label htmlFor="reserva-hasta" className="form-label small fw-bold mb-1">Hasta:</label>
+                <input id="reserva-hasta"
                   type="time"
                   className="form-control form-control-sm"
                   value={horaFin}
@@ -219,8 +219,8 @@ function Reservas() {
               </div>
 
               <div className="col-12 col-md-3">
-                <label className="form-label small fw-bold mb-1">Puesto disponible:</label>
-                <select
+                <label htmlFor="reserva-puesto-disponible" className="form-label small fw-bold mb-1">Puesto disponible:</label>
+                <select id="reserva-puesto-disponible"
                   className="form-select form-select-sm"
                   value={computadorId}
                   onChange={(e) => setComputadorId(e.target.value)}

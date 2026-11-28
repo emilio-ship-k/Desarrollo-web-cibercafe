@@ -48,8 +48,8 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
         <form onSubmit={manejarEnvio}>
           {clientes && (
             <div className="mb-3 text-start">
-              <label className="form-label small fw-bold mb-1">Cliente:</label>
-              <select
+              <label htmlFor="modal-reserva-cliente" className="form-label small fw-bold mb-1">Cliente:</label>
+              <select id="modal-reserva-cliente"
                 className="form-select"
                 value={clienteId}
                 onChange={(e) => setClienteId(e.target.value)}
@@ -66,8 +66,8 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
           )}
 
           <div className="mb-3 text-start">
-            <label className="form-label small fw-bold mb-1">Fecha:</label>
-            <input
+            <label htmlFor="modal-reserva-fecha" className="form-label small fw-bold mb-1">Fecha:</label>
+            <input id="modal-reserva-fecha"
               type="date"
               className="form-control"
               min={inicial.fecha}
@@ -78,8 +78,8 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
           </div>
 
           <div className="mb-3 text-start">
-            <label className="form-label small fw-bold mb-1">Hora Inicio:</label>
-            <input
+            <label htmlFor="modal-reserva-hora-inicio" className="form-label small fw-bold mb-1">Hora Inicio:</label>
+            <input id="modal-reserva-hora-inicio"
               type="time"
               className="form-control"
               value={horaInicio}
@@ -89,8 +89,8 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
           </div>
 
           <div className="mb-3 text-start">
-            <label className="form-label small fw-bold mb-1">Hora Fin:</label>
-            <input
+            <label htmlFor="modal-reserva-hora-fin" className="form-label small fw-bold mb-1">Hora Fin:</label>
+            <input id="modal-reserva-hora-fin"
               type="time"
               className="form-control"
               value={horaFin}

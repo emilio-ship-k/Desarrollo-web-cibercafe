@@ -73,7 +73,7 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const manejarClickPuesto = (pc) => {
     setMensajeExito('');
     if (pc.estado === 'Fuera_de_servicio') {
-      alert(`El ${pc.id} (${pc.sala}) se encuentra fuera de servicio por problemas técnicos.`);
+      setAviso(`El ${pc.id} (${pc.sala}) se encuentra fuera de servicio por problemas técnicos.`);
       return;
     }
     if (!usuario) {
@@ -125,19 +125,20 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
         <div className="barra-filtros">
           <input
             type="text"
+            aria-label="Buscar PC por código"
             placeholder="Buscar PC (ej: PC-03)"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
 
-          <select value={filtroSala} onChange={(e) => setFiltroSala(e.target.value)}>
+          <select aria-label="Filtrar por sala" value={filtroSala} onChange={(e) => setFiltroSala(e.target.value)}>
             <option value="todas">Todas las salas</option>
             {salas.map((sala) => (
               <option key={sala._id} value={sala.nombre}>{sala.nombre}</option>
             ))}
           </select>
 
-          <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+          <select aria-label="Filtrar por estado" value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
             <option value="todos">Todos los estados</option>
             {estadosDisponibles.map((estado) => (
               <option key={estado} value={estado}>{estado.replace('_', ' ')}</option>

@@ -57,8 +57,10 @@ function Registro() {
       <article className="box registro-caja mx-auto">
         <form onSubmit={manejarRegistro}>
           <div className="input-wrapper">
-            <i className="fa-solid fa-user"></i>
+            <i className="fa-solid fa-user" aria-hidden="true"></i>
+            <label htmlFor="registro-nombre" className="visually-hidden">Nombre</label>
             <input
+              id="registro-nombre"
               type="text"
               placeholder="Nombre"
               value={nombre}
@@ -68,8 +70,10 @@ function Registro() {
           </div>
 
           <div className="input-wrapper">
-            <i className="fa-solid fa-envelope"></i>
+            <i className="fa-solid fa-envelope" aria-hidden="true"></i>
+            <label htmlFor="registro-email" className="visually-hidden">Correo electrónico</label>
             <input
+              id="registro-email"
               type="email"
               placeholder="Correo electrónico"
               value={email}
@@ -79,8 +83,10 @@ function Registro() {
           </div>
 
           <div className="input-wrapper">
-            <i className="fa-solid fa-lock"></i>
+            <i className="fa-solid fa-lock" aria-hidden="true"></i>
+            <label htmlFor="registro-password" className="visually-hidden">Contraseña</label>
             <input
+              id="registro-password"
               type="password"
               placeholder={`Contraseña (mínimo ${LARGO_MIN_PASSWORD} caracteres)`}
               value={password}
@@ -90,8 +96,10 @@ function Registro() {
           </div>
 
           <div className="input-wrapper">
-            <i className="fa-solid fa-lock"></i>
+            <i className="fa-solid fa-lock" aria-hidden="true"></i>
+            <label htmlFor="registro-confirmacion" className="visually-hidden">Repetir contraseña</label>
             <input
+              id="registro-confirmacion"
               type="password"
               placeholder="Repite la contraseña"
               value={confirmacion}

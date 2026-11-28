@@ -76,19 +76,20 @@ body {
     z-index: 1050;
 }
 
-/* Contenedor del popup */
+/* Contenedor del popup: el fondo celeste cubre todo (formulario, link de registro y botón Cerrar).
+   El ancho se adapta a pantallas chicas sin salirse */
 .login_1 {
     border: none;
     border-radius: 8px;
-    width: max-content;
-    height: max-content;
-}
-
-/* Cuadrito color celeste */
-.login_1 form {
     background-color: #96c3f2;
     padding: 25px;
-    border-radius: 5px;
+    width: min(380px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+}
+
+.login_1 form {
+    background-color: transparent;
 }
 
 /* Título de Iniciar Sesión */
@@ -325,4 +326,24 @@ footer {
         align-items: center;
         gap: 40px;
     }
+}
+
+/* Entre 1200 y 1399 px el menú del administrador (8 links) no cabe con los espacios normales: se achican los espacios y la letra para que el botón Salir siempre quede visible */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+    .encab {
+        gap: 14px;
+    }
+    .encab a {
+        font-size: 17px;
+    }
+}
+
+/* Foco visible al navegar con el teclado (Tab) en links y botones.*/
+a:focus-visible,
+button:focus-visible,
+.nav-link:focus-visible,
+.btn:focus-visible,
+.log:focus-visible {
+    outline: 3px solid #0d6efd !important;
+    outline-offset: 2px;
 }
