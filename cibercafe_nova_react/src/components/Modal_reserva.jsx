@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { horarioInicial } from '../servicios/reservas';
+import { horarioInicial, horarioYaPaso } from '../servicios/reservas';
 import '../Css_componentes/Modal_reserva.css';
 
 function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
@@ -15,6 +15,14 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
     e.preventDefault();
     setErrorModal('');
 
+    if (!fecha || !horaInicio || !horaFin) {
+      setErrorModal('Completa la fecha y el horario de la reserva.');
+      return;
+    }
+    if (horarioYaPaso(fecha, horaInicio)) {
+      setErrorModal('La hora de inicio ya paso. Elige una hora futura.');
+      return;
+    }
     if (horaFin <= horaInicio) {
       setErrorModal('La hora de fin debe ser posterior a la de inicio.');
       return;

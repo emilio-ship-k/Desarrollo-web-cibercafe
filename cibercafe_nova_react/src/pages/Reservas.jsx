@@ -10,6 +10,7 @@ import {
   obtenerClientes,
   crearReserva,
   cancelarReserva,
+  horarioYaPaso,
 } from '../servicios/reservas';
 import '../css/Sesiones.css';
 
@@ -94,6 +95,10 @@ function Reservas() {
     }
     if (!computadorId) {
       setErrorValidacion('Selecciona un puesto disponible.');
+      return;
+    }
+    if (horarioYaPaso(fecha, horaInicio)) {
+      setErrorValidacion('La hora de inicio ya pasó. Elige una hora futura.');
       return;
     }
     if (!horarioValido) {

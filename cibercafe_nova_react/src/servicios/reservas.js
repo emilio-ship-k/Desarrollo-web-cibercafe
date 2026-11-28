@@ -4,6 +4,14 @@ export function aFechaIso(fecha, hora) {
   return new Date(`${fecha}T${hora}`).toISOString();
 }
 
+// margen 5 min 
+const TOLERANCIA_MS = 5 * 60000;
+
+
+export function horarioYaPaso(fecha, hora) {
+  return new Date(`${fecha}T${hora}`).getTime() < Date.now() - TOLERANCIA_MS;
+}
+
 export function horarioInicial() {
   const MEDIA_HORA = 30 * 60000;
   const inicio = new Date(Math.ceil(Date.now() / MEDIA_HORA) * MEDIA_HORA);
