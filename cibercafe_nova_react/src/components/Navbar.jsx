@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
 import { useAuth } from '../context/authContexto';
@@ -7,16 +7,13 @@ function Navbar() {
   const { usuario, iniciarSesion, cerrarSesion } = useAuth();
   const { pathname } = useLocation();
   const [mostrarLogin, setMostrarLogin] = useState(false);
-  const [menuAbierto, setMenuAbierto] = useState(false);
+  // Se guarda la ruta en la que se abrió el menú: al navegar a otra, el menú queda cerrado solo
+  const [menuAbiertoEn, setMenuAbiertoEn] = useState(null);
+  const menuAbierto = menuAbiertoEn === pathname;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  
-  useEffect(() => {
-    setMenuAbierto(false);
-  }, [pathname]);
-
-  const cerrarMenu = () => setMenuAbierto(false);
+  const cerrarMenu = () => setMenuAbiertoEn(null);
 
   const manejarIngreso = async (e) => {
     e.preventDefault();
@@ -50,7 +47,7 @@ function Navbar() {
           <button
             className={`navbar-toggler ${menuAbierto ? '' : 'collapsed'}`}
             type="button"
-            onClick={() => setMenuAbierto((prev) => !prev)}
+            onClick={() => setMenuAbiertoEn(menuAbierto ? null : pathname)}
             aria-controls="menuNova"
             aria-expanded={menuAbierto}
             aria-label="Alternar navegación"
@@ -76,6 +73,12 @@ function Navbar() {
                     Detalle PC
                   </NavLink>
                 </>
+              )}
+
+              {usuario && usuario.rol === 'administrador' && (
+                <NavLink to="/equipos" className="nav-link" onClick={cerrarMenu}>
+                  Equipos
+                </NavLink>
               )}
 
               {usuario && usuario.rol === 'operador' && (

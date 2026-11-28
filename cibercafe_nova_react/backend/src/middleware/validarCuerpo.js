@@ -4,7 +4,7 @@ const CAMPOS_TEXTO = [
     'nombre', 'email', 'password', 'rol',
     'codigo', 'hardware', 'descripcion', 'resolucion',
     'sala', 'tipoPuesto', 'computador', 'cliente',
-    'inicio', 'fin',    
+    'inicio', 'fin',
 ];
 
 export function validarCamposTexto(req, res, next) {
