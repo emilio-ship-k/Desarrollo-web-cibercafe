@@ -11,6 +11,7 @@ import Incidencias from './pages/Incidencias';
 import Reservas from './pages/Reservas';
 import Registro from './pages/Registro';
 import Equipos from './pages/Equipos';
+import Historial from './pages/Historial';
 import ProtecionRutas from './components/ProtecionRutas';
 import { useAuth } from './context/authContexto';
 import { obtenerSalas, obtenerComputadores, obtenerTarifas } from './servicios/puestos';
@@ -100,7 +101,7 @@ function App() {
         {/* operador Y administrador */}
         <Route path="/panel" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
-              <Panel setPcActual={setPcActual} />
+             <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
 
@@ -127,6 +128,11 @@ function App() {
         <Route path="/equipos" element={
           <ProtecionRutas rolesPermitidos={['administrador']}>
             <Equipos recargar={recargarPuestos} />
+          </ProtecionRutas>
+        } />
+        <Route path="/historial" element={
+          <ProtecionRutas rolesPermitidos={['administrador']}>
+            <Historial />
           </ProtecionRutas>
         } />
 

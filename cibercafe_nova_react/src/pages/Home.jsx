@@ -19,7 +19,6 @@ const MODULOS = [
     roles: ['visitante', 'operador', 'administrador'],
   },
   {
-    
     ruta: '/salas',
     titulo: 'Reserva tu Puesto',
     descripcion:
@@ -56,6 +55,13 @@ const MODULOS = [
     titulo: 'Administración de Equipos',
     descripcion: 'Crea, edita y da de baja los computadores del local.',
     enlace: 'Administrar equipos',
+    roles: ['administrador'],
+  },
+  {
+    ruta: '/historial',
+    titulo: 'Historial y Resumen',
+    descripcion: 'Consulta el uso del local, los ingresos simulados, las incidencias y el registro de cambios por periodo.',
+    enlace: 'Ver historial',
     roles: ['administrador'],
   },
 ];
