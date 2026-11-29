@@ -12,6 +12,7 @@ import Reservas from './pages/Reservas';
 import Registro from './pages/Registro';
 import Equipos from './pages/Equipos';
 import Historial from './pages/Historial';
+import MiActividad from './pages/MiActividad';
 import ProtecionRutas from './components/ProtecionRutas';
 import { useAuth } from './context/authContexto';
 import { obtenerSalas, obtenerComputadores, obtenerTarifas } from './servicios/puestos';
@@ -130,6 +131,13 @@ function App() {
             <Equipos recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
+        {/* solo CLIENTE */}
+        <Route path="/mi-actividad" element={
+          <ProtecionRutas rolesPermitidos={['cliente']}>
+            <MiActividad />
+          </ProtecionRutas>
+        } />
+
         <Route path="/historial" element={
           <ProtecionRutas rolesPermitidos={['administrador']}>
             <Historial />

@@ -106,6 +106,12 @@ function Navbar() {
                   </NavLink>
                 </>
               )}
+              {/* solo cliente */}
+              {usuario && usuario.rol === 'cliente' && (
+                <NavLink to="/mi-actividad" className="nav-link" onClick={cerrarMenu}>
+                  Mi Actividad
+                </NavLink>
+              )}
 
               {/* Solo administrador */}
               {usuario && usuario.rol === 'administrador' && (

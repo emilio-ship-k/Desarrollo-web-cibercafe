@@ -27,6 +27,13 @@ const MODULOS = [
     roles: ['cliente'],
   },
   {
+    ruta: '/mi-actividad',
+    titulo: 'Mi Actividad',
+    descripcion: 'Revisa tus próximas reservas, tus reservas anteriores y las sesiones que has usado, con su monto.',
+    enlace: 'Ver mi actividad',
+    roles: ['cliente'],
+  },
+  {
     ruta: '/sesiones',
     titulo: 'Gestión de Sesiones',
     descripcion:
