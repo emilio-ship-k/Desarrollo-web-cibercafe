@@ -16,8 +16,9 @@ function sePuedeCancelar(reserva, esPersonal) {
   return new Date(limite) > new Date();
 }
 
-function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId }) {
+function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId, titulo, mensajeVacio }) {
   const [confirmandoId, setConfirmandoId] = useState(null);
+
   const confirmar = (reserva) => {
     setConfirmandoId(null);
     onCancelar(reserva);
@@ -26,7 +27,7 @@ function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId }) {
   return (
     <div className="tarjeta-sesion">
       <div className="tarjeta-sesion-header">
-        {esPersonal ? 'Listado de Reservas' : 'Mis Reservas'} ({reservas.length})
+        {titulo ?? (esPersonal ? 'Listado de Reservas' : 'Mis Reservas')} ({reservas.length})
       </div>
       <div className="table-responsive">
         <table className="tabla-base">
@@ -44,7 +45,7 @@ function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId }) {
             {reservas.length === 0 ? (
               <tr>
                 <td colSpan="6" className="text-center py-4 text-muted">
-                  No hay reservas registradas.
+                  {mensajeVacio ?? 'No hay reservas registradas.'}
                 </td>
               </tr>
             ) : (
