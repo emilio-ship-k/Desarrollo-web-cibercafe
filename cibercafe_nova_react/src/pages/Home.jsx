@@ -1,6 +1,70 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/authContexto';
+
+const MODULOS = [
+  {
+    ruta: '/panel',
+    titulo: 'Panel Operativo',
+    descripcion:
+      'Monitorea la disponibilidad general en tiempo real, las sesiones en curso, el calendario de próximas reservas y los incidentes abiertos del local.',
+    enlace: 'Ver panel operativo',
+    roles: ['operador', 'administrador'],
+  },
+  {
+    ruta: '/salas',
+    titulo: 'Salas y Puestos',
+    descripcion:
+      'Visualiza el mapa de distribución de los computadores repartidos entre la Zona General, la Zona Gamer y la Sala Grupal.',
+    enlace: 'Ver mapa de salas',
+    roles: ['visitante', 'operador', 'administrador'],
+  },
+  {
+    
+    ruta: '/salas',
+    titulo: 'Reserva tu Puesto',
+    descripcion:
+      'Elige un computador disponible en el mapa de salas, reserva tu bloque horario y revisa o cancela tus reservas.',
+    enlace: 'Ir a reservar',
+    roles: ['cliente'],
+  },
+  {
+    ruta: '/sesiones',
+    titulo: 'Gestión de Sesiones',
+    descripcion:
+      'Inicia turnos de uso en puestos libres, extiende tiempos de juego y realiza el cálculo final con cierre de cobro.',
+    enlace: 'Gestionar turnos',
+    roles: ['operador', 'administrador'],
+  },
+  {
+    ruta: '/reservas',
+    titulo: 'Reserva de Puestos',
+    descripcion:
+      'Agenda computadores por bloque horario, revisa la lista de espera y evita solapamientos o conflictos de turnos.',
+    enlace: 'Agendar reserva',
+    roles: ['operador', 'administrador'],
+  },
+  {
+    ruta: '/incidencias',
+    titulo: 'Registro de Incidencias',
+    descripcion:
+      'Reporta fallas técnicas de hardware o periféricos, bloquea puestos averiados y registra su posterior reparación.',
+    enlace: 'Reportar fallas',
+    roles: ['operador', 'administrador'],
+  },
+  {
+    ruta: '/equipos',
+    titulo: 'Administración de Equipos',
+    descripcion: 'Crea, edita y da de baja los computadores del local.',
+    enlace: 'Administrar equipos',
+    roles: ['administrador'],
+  },
+];
 
 function Home() {
+  const { usuario } = useAuth();
+  const rol = usuario?.rol ?? 'visitante';
+  const modulos = MODULOS.filter((m) => m.roles.includes(rol));
+
   return (
     <main className="container my-4 flex-grow-1">
       <section className="presentacion mx-auto" style={{ maxWidth: '900px' }}>
@@ -26,79 +90,26 @@ function Home() {
       </section>
 
       <section className="detalles">
-        <h2>Sistema de Gestión y Operaciones</h2>
+        <h2>{usuario ? 'Sistema de Gestión y Operaciones' : 'Conoce nuestro local'}</h2>
         <p>
-          Accede a los módulos del local para monitorear turnos, consultar salas o
-          revisar el estado operativo.
+          {usuario
+            ? 'Accede a los módulos disponibles para tu cuenta.'
+            : 'Revisa las salas y puestos disponibles. Para reservar, inicia sesión o crea tu cuenta.'}
         </p>
       </section>
 
       <section className="row g-4 mb-5">
-        <div className="col-12 col-md-6 col-lg-4">
-          <article className="box h-100">
-            <div>
-              <h3>Panel Operativo</h3>
-              <p>
-                Monitorea la disponibilidad general en tiempo real, las sesiones en
-                curso, el calendario de próximas reservas y los incidentes abiertos
-                del local.
-              </p>
-            </div>
-            <Link to="/panel">Ver panel operativo -&gt;</Link>
-          </article>
-        </div>
-
-        <div className="col-12 col-md-6 col-lg-4">
-          <article className="box h-100">
-            <div>
-              <h3>Salas y Puestos</h3>
-              <p>
-                Visualiza el mapa de distribución de los 30 computadores repartidos
-                entre la Zona General, la Zona Gamer y la Sala Grupal.
-              </p>
-            </div>
-            <Link to="/salas">Ver mapa de salas -&gt;</Link>
-          </article>
-        </div>
-
-        <div className="col-12 col-md-6 col-lg-4">
-          <article className="box h-100">
-            <div>
-              <h3>Gestión de Sesiones</h3>
-              <p>
-                Inicia turnos de uso en puestos libres, extiende tiempos de juego
-                y realiza el cálculo final con cierre de cobro.
-              </p>
-            </div>
-            <Link to="/sesiones">Gestionar turnos -&gt;</Link>
-          </article>
-        </div>
-
-        <div className="col-12 col-md-6 col-lg-4">
-          <article className="box h-100">
-            <div>
-              <h3>Reserva de Puestos</h3>
-              <p>
-                Agenda computadores por bloque horario, revisa la lista de espera
-                y evita solapamientos o conflictos de turnos.
-              </p>
-            </div>
-            <Link to="/reservas">Agendar reserva -&gt;</Link>
-          </article>
-        </div>
-
-        <div className="col-12 col-md-6 col-lg-4">
-          <article className="box h-100">
-            <div>
-              <h3>Registro de Incidencias</h3>
-              <p>
-                Reporta fallas técnicas de hardware o periféricos, bloquea puestos
-                averiados y registra su posterior reparación.
-              </p>
-            </div>
-            <Link to="/incidencias">Reportar fallas -&gt;</Link>
-          </article>
-        </div>
+        {modulos.map((modulo) => (
+          <div key={modulo.ruta} className="col-12 col-md-6 col-lg-4">
+            <article className="box h-100">
+              <div>
+                <h3>{modulo.titulo}</h3>
+                <p>{modulo.descripcion}</p>
+              </div>
+              <Link to={modulo.ruta}>{modulo.enlace} -&gt;</Link>
+            </article>
+          </div>
+        ))}
       </section>
     </main>
   );
