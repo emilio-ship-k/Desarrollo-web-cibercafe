@@ -2,7 +2,7 @@ import Sesion from '../models/Sesion.js';
 import Reserva from '../models/Reserva.js';
 import Incidencia from '../models/Incidencia.js';
 import Sala from '../models/Sala.js';
-import Computador, { TIPOS_PUESTO } from '../models/Computador.js';
+import { TIPOS_PUESTO } from '../models/Computador.js';
 
 const ZONA_HORARIA = 'America/Santiago';
 
@@ -12,31 +12,33 @@ function parsearFecha(valor) {
     return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
-function inicioDelMesEnChile(ahora = new Date()) {
-    const partes = new Intl.DateTimeFormat('en-US', {
-        timeZone: ZONA_HORARIA, year: 'numeric', month: '2-digit',
-    }).formatToParts(ahora);
-    const anio = Number(partes.find((p) => p.type === 'year').value);
-    const mes = Number(partes.find((p) => p.type === 'month').value);
+function diferenciaConChile(fecha) {
+    const textoChile = fecha.toLocaleString('sv-SE', { timeZone: ZONA_HORARIA });
+    const mismaHoraEnUTC = new Date(textoChile.replace(' ', 'T') + 'Z');
+    return mismaHoraEnUTC - fecha;
+}
 
-    const medianocheUTC = Date.UTC(anio, mes - 1, 1);
-    const nombreZona = new Intl.DateTimeFormat('en-US', {
-        timeZone: ZONA_HORARIA, timeZoneName: 'longOffset',
-    }).formatToParts(new Date(medianocheUTC)).find((p) => p.type === 'timeZoneName').value;
-    const coincidencia = nombreZona.match(/GMT([+-])(\d{2}):(\d{2})/);
-    const minutosDiferencia = coincidencia
-        ? (coincidencia[1] === '-' ? -1 : 1) * (Number(coincidencia[2]) * 60 + Number(coincidencia[3]))
-        : 0;
+function inicioDelMesEnChile() {
+    const ahora = new Date();
+    const textoChile = ahora.toLocaleString('sv-SE', { timeZone: ZONA_HORARIA }); 
+    const anio = Number(textoChile.slice(0, 4));
+    const mes = Number(textoChile.slice(5, 7));
 
-    return new Date(medianocheUTC - minutosDiferencia * 60000);
+    const primeroEnUTC = new Date(Date.UTC(anio, mes - 1, 1));
+    return new Date(primeroEnUTC - diferenciaConChile(primeroEnUTC));
+}
+
+// Suma una sesión a un contador { sesiones, minutos, ingresos }
+function sumarSesion(contador, sesion) {
+    contador.sesiones += 1;
+    contador.minutos += sesion.duracionMin;
+    contador.ingresos += sesion.monto;
 }
 
 // Resumen de uso (solo administrador)
-// Filtros opcionales: desde, hasta. Sin ellos se usa el mes actual hasta este momento.
 export async function obtenerResumen(req, res) {
     try {
         const { desde, hasta } = req.query;
-
         let fechaDesde = inicioDelMesEnChile();
         let fechaHasta = new Date();
         if (desde) {
@@ -50,88 +52,74 @@ export async function obtenerResumen(req, res) {
         if (fechaDesde >= fechaHasta) {
             return res.status(400).json({ mensaje: 'La fecha "desde" debe ser anterior a "hasta"' });
         }
-
         const rango = { $gte: fechaDesde, $lt: fechaHasta };
 
-        const [usoSesiones, sesionesEnCurso, reservasPorEstado, incidenciasDelPeriodo, incidenciasAbiertasAhora, salas] =
-            await Promise.all([
-                Sesion.aggregate([
-                    { $match: { estado: 'finalizada', fin: rango } },
-                    { $lookup: { from: Computador.collection.name, localField: 'computador', foreignField: '_id', as: 'pc' } },
-                    { $unwind: '$pc' },
-                    {
-                        $facet: {
-                            totales: [
-                                { $group: { _id: null, cantidad: { $sum: 1 }, minutos: { $sum: '$duracionMin' }, ingresos: { $sum: '$monto' } } },
-                            ],
-                            porSala: [
-                                { $group: { _id: '$pc.sala', sesiones: { $sum: 1 }, minutos: { $sum: '$duracionMin' }, ingresos: { $sum: '$monto' } } },
-                            ],
-                            porTipo: [
-                                { $group: { _id: '$pc.tipoPuesto', sesiones: { $sum: 1 }, minutos: { $sum: '$duracionMin' }, ingresos: { $sum: '$monto' } } },
-                            ],
-                        },
-                    },
-                ]),
-                Sesion.countDocuments({ estado: 'activa' }),
-                Reserva.aggregate([
-                    { $match: { inicio: rango } },
-                   {
-                        $group: {
-                            _id: {
-                                $cond: [
-                                    { $and: [{ $eq: ['$estado', 'confirmada'] }, { $lte: ['$fin', new Date()] }] },
-                                    'vencida',
-                                    '$estado',
-                                ],
-                            },
-                            cantidad: { $sum: 1 },
-                        },
-                    },
-                ]),
-                Incidencia.find({ createdAt: rango }).select('estado createdAt fechaResolucion'),
-                Incidencia.countDocuments({ estado: 'abierta' }),
-                Sala.find().sort({ nombre: 1 }).select('nombre'),
-            ]);
+        // Datos del periodo
+        const sesionesFinalizadas = await Sesion.find({ estado: 'finalizada', fin: rango })
+            .populate('computador', 'sala tipoPuesto');
+        const sesionesEnCurso = await Sesion.countDocuments({ estado: 'activa' });
+        const reservasDelPeriodo = await Reserva.find({ inicio: rango }).select('estado fin');
+        const incidenciasDelPeriodo = await Incidencia.find({ createdAt: rango }).select('estado createdAt fechaResolucion');
+        const incidenciasAbiertasAhora = await Incidencia.countDocuments({ estado: 'abierta' });
+        const salas = await Sala.find().sort({ nombre: 1 }).select('nombre');
 
-        //  Sesiones
-        const { totales, porSala, porTipo } = usoSesiones[0];
-        const total = totales[0] ?? { cantidad: 0, minutos: 0, ingresos: 0 };
+        // Se preparan los contadores en 0 para que aparezcan todas las salas y tipos, aunque no tengan uso
+        const total = { sesiones: 0, minutos: 0, ingresos: 0 };
+        const porSala = {};
+        for (const sala of salas) porSala[sala._id] = { sesiones: 0, minutos: 0, ingresos: 0 };
+        const porTipo = {};
+        for (const tipo of TIPOS_PUESTO) porTipo[tipo] = { sesiones: 0, minutos: 0, ingresos: 0 };
+
+        for (const sesion of sesionesFinalizadas) {
+            const pc = sesion.computador;
+            if (!pc) continue;
+
+            sumarSesion(total, sesion);
+            if (porSala[pc.sala]) sumarSesion(porSala[pc.sala], sesion);
+            if (porTipo[pc.tipoPuesto]) sumarSesion(porTipo[pc.tipoPuesto], sesion);
+        }
+
         const sesiones = {
-            finalizadas: total.cantidad,
+            finalizadas: total.sesiones,
             minutos: total.minutos,
             ingresos: total.ingresos,
-            promedioMinutos: total.cantidad ? Math.round(total.minutos / total.cantidad) : 0,
-            promedioIngreso: total.cantidad ? Math.round(total.ingresos / total.cantidad) : 0,
+            promedioMinutos: total.sesiones ? Math.round(total.minutos / total.sesiones) : 0,
+            promedioIngreso: total.sesiones ? Math.round(total.ingresos / total.sesiones) : 0,
             enCurso: sesionesEnCurso,
         };
 
-        // Reservas 
+        // Reservas por estado. Una confirmada cuyo horario ya terminó cuenta como vencida.
+        const ahora = new Date();
         const reservas = { confirmada: 0, vencida: 0, cancelada: 0, completada: 0 };
-        for (const grupo of reservasPorEstado) reservas[grupo._id] = grupo.cantidad;
-        reservas.total = reservas.confirmada + reservas.vencida + reservas.cancelada + reservas.completada;
+        for (const reserva of reservasDelPeriodo) {
+            let estado = reserva.estado;
+            if (estado === 'confirmada' && reserva.fin <= ahora) estado = 'vencida';
+            reservas[estado] += 1;
+        }
+        reservas.total = reservasDelPeriodo.length;
 
-        // Incidencias 
-        const resueltas = incidenciasDelPeriodo.filter((i) => i.estado === 'resuelta' && i.fechaResolucion);
-        const minutosResolucion = resueltas.reduce((suma, i) => suma + (i.fechaResolucion - i.createdAt) / 60000, 0);
+        // Incidencias
+        let abiertas = 0;
+        let resueltas = 0;
+        let minutosResolucion = 0;
+        for (const incidencia of incidenciasDelPeriodo) {
+            if (incidencia.estado === 'abierta') abiertas += 1;
+            if (incidencia.estado === 'resuelta' && incidencia.fechaResolucion) {
+                resueltas += 1;
+                minutosResolucion += (incidencia.fechaResolucion - incidencia.createdAt) / 60000;
+            }
+        }
         const incidencias = {
             reportadas: incidenciasDelPeriodo.length,
-            abiertas: incidenciasDelPeriodo.filter((i) => i.estado === 'abierta').length,
-            resueltas: resueltas.length,
-            promedioMinutosResolucion: resueltas.length ? Math.round(minutosResolucion / resueltas.length) : 0,
+            abiertas,
+            resueltas,
+            promedioMinutosResolucion: resueltas ? Math.round(minutosResolucion / resueltas) : 0,
             abiertasAhora: incidenciasAbiertasAhora,
         };
 
-        // Uso por sala y por tipo: se incluyen todas, aunque no tengan uso
-        const vacio = { sesiones: 0, minutos: 0, ingresos: 0 };
-        const usoPorSala = salas.map((sala) => {
-            const grupo = porSala.find((g) => g._id?.equals(sala._id));
-            return { sala: sala._id, nombre: sala.nombre, ...(grupo ? { sesiones: grupo.sesiones, minutos: grupo.minutos, ingresos: grupo.ingresos } : vacio) };
-        });
-        const usoPorTipo = TIPOS_PUESTO.map((tipo) => {
-            const grupo = porTipo.find((g) => g._id === tipo);
-            return { tipoPuesto: tipo, ...(grupo ? { sesiones: grupo.sesiones, minutos: grupo.minutos, ingresos: grupo.ingresos } : vacio) };
-        });
+        // Listas por sala y por tipo, en el formato que usa el frontend
+        const usoPorSala = salas.map((sala) => ({ sala: sala._id, nombre: sala.nombre, ...porSala[sala._id] }));
+        const usoPorTipo = TIPOS_PUESTO.map((tipo) => ({ tipoPuesto: tipo, ...porTipo[tipo] }));
 
         res.json({
             periodo: { desde: fechaDesde, hasta: fechaHasta },

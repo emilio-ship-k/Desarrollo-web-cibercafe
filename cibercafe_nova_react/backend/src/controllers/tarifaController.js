@@ -2,10 +2,11 @@ import Tarifa from '../models/Tarifa.js';
 import { TIPOS_PUESTO } from '../models/Computador.js';
 import { registrarHistorial } from '../utils/historial.js';
 
-// Formato de pesos chilenos: 3500 -> $3.500
-const pesos = (valor) => `$${valor.toLocaleString('es-CL')}`;
+function pesos(valor) {
+    return `$${valor.toLocaleString('es-CL')}`;
+}
 
-// tarifas vigentes, una por tipo de puesto (cualquier usuario con sesión)
+// Tarifas vigentes: una por tipo de puesto.
 export async function listarTarifas(req, res) {
     try {
         const tarifas = await Tarifa.find({ activa: true }).sort({ tipoPuesto: 1 });
@@ -16,7 +17,7 @@ export async function listarTarifas(req, res) {
     }
 }
 
-// Cambiar el precio por hora (solo administrador), no se edita la tarifa antigua solo se crea una nueva y la anterior queda desactivada
+// Cambia el precio por hora. No se edita la tarifa antigua: se crea una nueva y la anterior queda desactivada, así se conserva el historial de precios.
 export async function cambiarTarifa(req, res) {
     try {
         const { tipoPuesto } = req.params;
@@ -36,13 +37,12 @@ export async function cambiarTarifa(req, res) {
 
         // Primero se crea la nueva y después se desactivan las anteriores, así nunca queda un tipo de puesto sin tarifa vigente.
         const nueva = await Tarifa.create({ tipoPuesto, precioPorHora });
-        await Tarifa.updateMany(
-            { tipoPuesto, activa: true, _id: { $ne: nueva._id } },
-            { activa: false }
-        );
+        await Tarifa.updateMany({ tipoPuesto, activa: true, _id: { $ne: nueva._id } }, { activa: false });
 
-        // Se deja el precio anterior y el nuevo, para saber cuánto subió o bajó
-        const precioAnterior = vigente ? pesos(vigente.precioPorHora) : 'sin tarifa';
+        // En el historial queda el precio anterior y el nuevo, para saber cuánto subió o bajó
+        let precioAnterior = 'sin tarifa';
+        if (vigente) precioAnterior = pesos(vigente.precioPorHora);
+
         await registrarHistorial({
             entidad: 'Tarifa',
             entidadId: nueva._id,

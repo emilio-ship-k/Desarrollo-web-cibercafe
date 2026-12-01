@@ -1,32 +1,38 @@
 import Cliente from '../models/Cliente.js';
 import { registrarHistorial } from '../utils/historial.js';
 
-// Escapa los caracteres especiales para que el texto buscado se use tal cual en la búsqueda
-function escaparTexto(texto) {
+// Para buscar texto con $regex hay que "escapar" los símbolos especiales (. * + ? etc.),
+function escaparParaBusqueda(texto) {
     return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Datos de un cliente para el frontend: se indica si tiene cuenta web, sin enviar más datos de la cuenta
+function datosCliente(cliente) {
+    let email = null;
+    if (cliente.usuario) email = cliente.usuario.email;
+
+    return {
+        _id: cliente._id,
+        nombre: cliente.nombre,
+        tieneCuenta: cliente.usuario !== null,
+        email,
+    };
 }
 
 // Lista los clientes; con "buscar" filtra por nombre sin distinguir mayúsculas.
 export async function listarClientes(req, res) {
-try {
-    const filtro = {};
-    const buscar = typeof req.query.buscar === 'string' ? req.query.buscar.trim() : '';
+    try {
+        const filtro = {};
 
-    if (buscar) {
-        filtro.nombre = { $regex: escaparTexto(buscar), $options: 'i' };
-    }
+        let buscar = '';
+        if (typeof req.query.buscar === 'string') buscar = req.query.buscar.trim();
+        if (buscar) {
+            filtro.nombre = { $regex: escaparParaBusqueda(buscar), $options: 'i' };
+        }
 
-    const clientes = await Cliente.find(filtro).populate('usuario', 'email').sort({ nombre: 1 }).limit(200);
+        const clientes = await Cliente.find(filtro).populate('usuario', 'email').sort({ nombre: 1 }).limit(200);
 
-    // Se indica si el cliente tiene cuenta web, sin enviar más datos de la cuenta
-    res.json({
-    clientes: clientes.map((c) => ({
-        _id: c._id,
-        nombre: c.nombre,
-        tieneCuenta: c.usuario !== null,
-        email: c.usuario?.email ?? null,
-        })),
-    });
+        res.json({ clientes: clientes.map(datosCliente) });
     } catch (error) {
         console.error('Error al listar clientes:', error.message);
         res.status(500).json({ mensaje: 'No se pudieron obtener los clientes' });
@@ -35,25 +41,26 @@ try {
 
 // Registra a una persona que usa el local pero no tiene cuenta web.
 export async function crearCliente(req, res) {
-try {
-    const nombre = req.body.nombre?.trim();
+    try {
+        let nombre = '';
+        if (typeof req.body.nombre === 'string') nombre = req.body.nombre.trim();
 
-    if (!nombre) {
-        return res.status(400).json({ mensaje: 'El nombre del cliente es obligatorio' });
-    }
+        if (!nombre) {
+            return res.status(400).json({ mensaje: 'El nombre del cliente es obligatorio' });
+        }
 
-    // No se rechazan nombres repetidos: dos personas distintas pueden llamarse igual
-    const cliente = await Cliente.create({ nombre });
+        // No se rechazan nombres repetidos: dos personas distintas pueden llamarse igual
+        const cliente = await Cliente.create({ nombre });
 
-    await registrarHistorial({
-        entidad: 'Cliente',
-        entidadId: cliente._id,
-        accion: 'crear',
-        usuario: req.usuario.id,
-        detalle: nombre,
-    });
+        await registrarHistorial({
+            entidad: 'Cliente',
+            entidadId: cliente._id,
+            accion: 'crear',
+            usuario: req.usuario.id,
+            detalle: nombre,
+        });
 
-    res.status(201).json({ cliente: { _id: cliente._id, nombre: cliente.nombre, tieneCuenta: false, email: null } });
+        res.status(201).json({ cliente: { _id: cliente._id, nombre: cliente.nombre, tieneCuenta: false, email: null } });
     } catch (error) {
         console.error('Error al crear cliente:', error.message);
         res.status(500).json({ mensaje: 'No se pudo registrar el cliente' });

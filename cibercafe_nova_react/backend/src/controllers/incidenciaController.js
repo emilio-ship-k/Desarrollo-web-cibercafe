@@ -6,6 +6,13 @@ import { registrarHistorial } from '../utils/historial.js';
 const MOTIVO_OPERATIVO = 'Equipo libre y operativo';
 const ESTADOS_INCIDENCIA = ['abierta', 'resuelta'];
 
+// Devuelve el texto sin espacios al inicio ni al final
+function limpiarTexto(valor) {
+    if (typeof valor !== 'string') return '';
+    return valor.trim();
+}
+
+// Filtros opcionales: estado, computador.
 export async function listarIncidencias(req, res) {
     try {
         const { estado, computador } = req.query;
@@ -13,15 +20,15 @@ export async function listarIncidencias(req, res) {
 
         if (estado) {
             if (!ESTADOS_INCIDENCIA.includes(estado)) {
-            return res.status(400).json({ mensaje: `Estado inválido. Usa: ${ESTADOS_INCIDENCIA.join(', ')}` });
+                return res.status(400).json({ mensaje: `Estado inválido. Usa: ${ESTADOS_INCIDENCIA.join(', ')}` });
+            }
+            filtro.estado = estado;
         }
-        filtro.estado = estado;
-    }
         if (computador) {
             if (!mongoose.isValidObjectId(computador)) {
                 return res.status(400).json({ mensaje: 'El identificador del computador no es válido' });
             }
-        filtro.computador = computador;
+            filtro.computador = computador;
         }
 
         const incidencias = await Incidencia.find(filtro)
@@ -31,17 +38,17 @@ export async function listarIncidencias(req, res) {
             .sort({ createdAt: -1 });
 
         res.json({ incidencias });
-        } catch (error) {
-            console.error('Error al listar incidencias:', error.message);
-            res.status(500).json({ mensaje: 'No se pudieron obtener las incidencias' });
-        }
+    } catch (error) {
+        console.error('Error al listar incidencias:', error.message);
+        res.status(500).json({ mensaje: 'No se pudieron obtener las incidencias' });
+    }
 }
 
 // Abre una incidencia y, si el PC no está en uso, lo deja Fuera_de_servicio.
 export async function reportarIncidencia(req, res) {
     try {
-        const { computador: computadorId } = req.body;
-        const descripcion = req.body.descripcion?.trim();
+        const computadorId = req.body.computador;
+        const descripcion = limpiarTexto(req.body.descripcion);
 
         if (!computadorId || !descripcion) {
             return res.status(400).json({ mensaje: 'El computador y la descripción de la falla son obligatorios' });
@@ -54,15 +61,14 @@ export async function reportarIncidencia(req, res) {
         if (!computador) {
             return res.status(404).json({ mensaje: 'Computador no encontrado' });
         }
-        
         if (computador.activo === false) {
             return res.status(409).json({ mensaje: `El computador ${computador.codigo} está dado de baja y no admite incidencias nuevas` });
         }
 
         const incidencia = await Incidencia.create({
-        computador: computador._id,
-        descripcion,
-        reportadaPor: req.usuario.id,
+            computador: computador._id,
+            descripcion,
+            reportadaPor: req.usuario.id,
         });
 
         await registrarHistorial({
@@ -73,36 +79,37 @@ export async function reportarIncidencia(req, res) {
             detalle: `${computador.codigo}: ${descripcion}`,
         });
 
-    // Si el PC está En_uso, no se toca: al cerrar la sesión pasará a Fuera_de_servicio, en cualquier otro estado queda bloqueado de inmediato.
+        // Si el PC está En_uso no se toca: pasará a Fuera_de_servicio al finalizar la sesión, en cualquier otro estado queda bloqueado de inmediato.
         if (computador.estado !== 'En_uso') {
             const estadoAnterior = computador.estado;
             computador.estado = 'Fuera_de_servicio';
             computador.motivo = descripcion;
             await computador.save();
 
-        if (estadoAnterior !== 'Fuera_de_servicio') {
-            await registrarHistorial({
-                entidad: 'Computador',
-                entidadId: computador._id,
-                accion: 'cambiar_estado',
-                usuario: req.usuario.id,
-                detalle: `${computador.codigo}: ${estadoAnterior} -> Fuera_de_servicio (incidencia)`,
-            });
+            // Solo se anota el cambio de estado si realmente cambió
+            if (estadoAnterior !== 'Fuera_de_servicio') {
+                await registrarHistorial({
+                    entidad: 'Computador',
+                    entidadId: computador._id,
+                    accion: 'cambiar_estado',
+                    usuario: req.usuario.id,
+                    detalle: `${computador.codigo}: ${estadoAnterior} -> Fuera_de_servicio (incidencia)`,
+                });
+            }
         }
-    }
 
         res.status(201).json({ incidencia, estadoComputador: computador.estado });
-        } catch (error) {
-            console.error('Error al reportar incidencia:', error.message);
-            res.status(500).json({ mensaje: 'No se pudo registrar la incidencia' });
-        }
+    } catch (error) {
+        console.error('Error al reportar incidencia:', error.message);
+        res.status(500).json({ mensaje: 'No se pudo registrar la incidencia' });
+    }
 }
 
 // Cierra la incidencia y, si el PC queda sin fallas abiertas, lo vuelve a habilitar.
 export async function resolverIncidencia(req, res) {
     try {
         const { id } = req.params;
-        const resolucion = req.body.resolucion?.trim();
+        const resolucion = limpiarTexto(req.body.resolucion);
 
         if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({ mensaje: 'El identificador de la incidencia no es válido' });
@@ -119,6 +126,7 @@ export async function resolverIncidencia(req, res) {
             return res.status(409).json({ mensaje: 'Esta incidencia ya fue resuelta' });
         }
 
+        // Cerrar la incidencia
         incidencia.estado = 'resuelta';
         incidencia.resolucion = resolucion;
         incidencia.resueltaPor = req.usuario.id;
@@ -126,43 +134,47 @@ export async function resolverIncidencia(req, res) {
         await incidencia.save();
 
         const computador = await Computador.findById(incidencia.computador);
+        let codigo = '';
+        if (computador) codigo = computador.codigo;
 
         await registrarHistorial({
             entidad: 'Incidencia',
             entidadId: incidencia._id,
             accion: 'resolver',
             usuario: req.usuario.id,
-            detalle: `${computador?.codigo ?? ''}: ${resolucion}`,
+            detalle: `${codigo}: ${resolucion}`,
         });
 
+        // Revisar si el PC puede volver a usarse
+        let estadoComputador = null;
         if (computador) {
-            // ¿Le quedan otras fallas abiertas?
-            const otraAbierta = await Incidencia.findOne({ computador: computador._id, estado: 'abierta' }).sort({
-            createdAt: -1,
-        });
+            const otraAbierta = await Incidencia.findOne({ computador: computador._id, estado: 'abierta' }).sort({ createdAt: -1 });
 
-        if (otraAbierta) {
-            // Sigue bloqueado: el motivo pasa a ser el de la falla abierta más reciente
-            if (computador.estado === 'Fuera_de_servicio') {
+            if (otraAbierta && computador.estado === 'Fuera_de_servicio') {
+                // Sigue bloqueado: el motivo pasa a ser el de la falla abierta más reciente
                 computador.motivo = otraAbierta.descripcion;
                 await computador.save();
             }
-        } else if (computador.estado === 'Fuera_de_servicio') {
-            computador.estado = 'Disponible';
-            computador.motivo = MOTIVO_OPERATIVO;
-            await computador.save();
 
-            await registrarHistorial({
-                entidad: 'Computador',
-                entidadId: computador._id,
-                accion: 'cambiar_estado',
-                usuario: req.usuario.id,
-                detalle: `${computador.codigo}: Fuera_de_servicio -> Disponible (incidencia resuelta)`,
-            });
+            if (!otraAbierta && computador.estado === 'Fuera_de_servicio') {
+                // Ya no tiene fallas: vuelve a estar disponible
+                computador.estado = 'Disponible';
+                computador.motivo = MOTIVO_OPERATIVO;
+                await computador.save();
+
+                await registrarHistorial({
+                    entidad: 'Computador',
+                    entidadId: computador._id,
+                    accion: 'cambiar_estado',
+                    usuario: req.usuario.id,
+                    detalle: `${computador.codigo}: Fuera_de_servicio -> Disponible (incidencia resuelta)`,
+                });
+            }
+
+            estadoComputador = computador.estado;
         }
-    }
 
-    res.json({ incidencia, estadoComputador: computador?.estado ?? null });
+        res.json({ incidencia, estadoComputador });
     } catch (error) {
         console.error('Error al resolver incidencia:', error.message);
         res.status(500).json({ mensaje: 'No se pudo resolver la incidencia' });

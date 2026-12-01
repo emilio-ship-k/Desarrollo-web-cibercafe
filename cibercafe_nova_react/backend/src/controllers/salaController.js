@@ -2,14 +2,18 @@ import mongoose from 'mongoose';
 import Sala from '../models/Sala.js';
 import { registrarHistorial } from '../utils/historial.js';
 
-// Busca otra sala con el mismo nombre, sin distinguir mayúsculas
+// Devuelve el texto sin espacios al inicio ni al final
+function limpiarTexto(valor) {
+    if (typeof valor !== 'string') return '';
+    return valor.trim();
+}
+
 function buscarPorNombre(nombre, excluirId = null) {
     const filtro = { nombre };
     if (excluirId) filtro._id = { $ne: excluirId };
     return Sala.findOne(filtro).collation({ locale: 'es', strength: 2 });
 }
 
-// lista de salas
 export async function listarSalas(req, res) {
     try {
         const salas = await Sala.find().sort({ nombre: 1 });
@@ -20,16 +24,16 @@ export async function listarSalas(req, res) {
     }
 }
 
-// crear sala (solo administrador)
 export async function crearSala(req, res) {
     try {
-        const nombre = req.body.nombre?.trim();
-        const descripcion = req.body.descripcion?.trim() || '';
+        const nombre = limpiarTexto(req.body.nombre);
+        const descripcion = limpiarTexto(req.body.descripcion);
 
         if (!nombre) {
             return res.status(400).json({ mensaje: 'El nombre de la sala es obligatorio' });
         }
-        if (await buscarPorNombre(nombre)) {
+        const repetida = await buscarPorNombre(nombre);
+        if (repetida) {
             return res.status(409).json({ mensaje: 'Ya existe una sala con ese nombre' });
         }
 
@@ -50,7 +54,7 @@ export async function crearSala(req, res) {
     }
 }
 
-// editar sala (solo administrador)
+// Solo se cambian los campos que vengan en la petición (nombre y/o descripción).
 export async function editarSala(req, res) {
     try {
         const { id } = req.params;
@@ -63,15 +67,16 @@ export async function editarSala(req, res) {
             return res.status(404).json({ mensaje: 'Sala no encontrada' });
         }
 
+        // Aquí se anota cada campo que realmente cambió, para dejarlo en el historial
         const cambios = [];
 
-        // Solo se cambian los campos que vengan en la petición
         if (req.body.nombre !== undefined) {
             const nombre = req.body.nombre.trim();
             if (!nombre) {
                 return res.status(400).json({ mensaje: 'El nombre de la sala no puede quedar vacío' });
             }
-            if (await buscarPorNombre(nombre, sala._id)) {
+            const repetida = await buscarPorNombre(nombre, sala._id);
+            if (repetida) {
                 return res.status(409).json({ mensaje: 'Ya existe otra sala con ese nombre' });
             }
             if (nombre !== sala.nombre) {
@@ -79,6 +84,7 @@ export async function editarSala(req, res) {
                 sala.nombre = nombre;
             }
         }
+
         if (req.body.descripcion !== undefined) {
             const descripcion = req.body.descripcion.trim();
             if (descripcion !== sala.descripcion) {
@@ -87,7 +93,7 @@ export async function editarSala(req, res) {
             }
         }
 
-        // Si no cambió nada, no se guarda ni se ensucia el historial
+        // Si no cambió nada, no se guarda ni se agrega al historial
         if (cambios.length > 0) {
             await sala.save();
             await registrarHistorial({
