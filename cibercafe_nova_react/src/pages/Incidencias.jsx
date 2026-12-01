@@ -9,6 +9,13 @@ import {
 } from '../servicios/incidencias';
 import '../css/Sesiones.css';
 
+// Devuelve el nombre de un objeto (PC...) o un texto por defecto si no existe
+function nombreDe(objeto, porDefecto) {
+  if (objeto && objeto.nombre) return objeto.nombre;
+  return porDefecto;
+}
+
+// Incidencias (operador y administrador): reportar fallas y marcarlas como resueltas
 function Incidencias({ listaPcs = [], recargar }) {
   const [incidencias, setIncidencias] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -24,21 +31,22 @@ function Incidencias({ listaPcs = [], recargar }) {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    let activo = true;
     obtenerIncidencias()
       .then((datos) => {
-        if (!activo) return;
         setIncidencias(datos);
         setErrorLista('');
       })
-      .catch((error) => activo && setErrorLista(error.message))
-      .finally(() => activo && setCargando(false));
-    return () => {
-      activo = false;
-    };
+      .catch((error) => setErrorLista(error.message))
+      .finally(() => setCargando(false));
   }, [recarga]);
 
-  const registrarIncidencia = async (e) => {
+  // Vuelve a cargar la lista y también el mapa de PCs (su estado cambió)
+  function refrescar() {
+    setRecarga(recarga + 1);
+    if (recargar) recargar();
+  }
+
+  async function registrarIncidencia(e) {
     e.preventDefault();
     setMensajeExito('');
 
@@ -54,40 +62,43 @@ function Incidencias({ listaPcs = [], recargar }) {
     setEnviando(true);
     setErrorValidacion('');
     try {
-      const { estadoComputador } = await reportarIncidencia({
+      const resultado = await reportarIncidencia({
         computador: computadorId,
         descripcion: armarDescripcion(tipo, prioridad, descripcion),
       });
-      const nombre = listaPcs.find((p) => p._id === computadorId)?.nombre ?? 'el puesto';
-      setMensajeExito(
-        estadoComputador === 'En_uso'
-          ? `Incidencia reportada en ${nombre}. Está en uso: quedará fuera de servicio al cerrar la sesión.`
-          : `Incidencia reportada en ${nombre}. El equipo se marcó como Fuera de servicio.`
-      );
+
+      const pc = listaPcs.find((p) => p._id === computadorId);
+      const nombre = nombreDe(pc, 'el puesto');
+
+      // Si el PC está en uso, el servidor lo deja fuera de servicio recién al cerrar la sesión
+      if (resultado.estadoComputador === 'En_uso') {
+        setMensajeExito(`Incidencia reportada en ${nombre}. Está en uso: quedará fuera de servicio al cerrar la sesión.`);
+      } else {
+        setMensajeExito(`Incidencia reportada en ${nombre}. El equipo se marcó como Fuera de servicio.`);
+      }
+
       setDescripcion('');
       setComputadorId('');
-      setRecarga((n) => n + 1);
-      recargar?.();
+      refrescar();
     } catch (error) {
       setErrorValidacion(error.message);
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
-  const marcarResuelta = async (incidencia, resolucion) => {
+  async function marcarResuelta(incidencia, resolucion) {
     setMensajeExito('');
     setErrorValidacion('');
     try {
       await resolverIncidencia(incidencia._id, resolucion);
-      setMensajeExito(`Incidencia de ${incidencia.computador?.nombre ?? 'el puesto'} resuelta.`);
-      setRecarga((n) => n + 1);
-      recargar?.();
+      setMensajeExito(`Incidencia de ${nombreDe(incidencia.computador, 'el puesto')} resuelta.`);
+      refrescar();
     } catch (error) {
       setErrorValidacion(error.message);
       throw error;
     }
-  };
+  }
 
   return (
     <main className="sesiones-container">
@@ -180,11 +191,10 @@ function Incidencias({ listaPcs = [], recargar }) {
         </div>
       </div>
 
-      {cargando ? (
-        <p>Cargando incidencias...</p>
-      ) : errorLista ? (
-        <div className="alert alert-danger">{errorLista}</div>
-      ) : (
+      {/* Lista: cargando, error o la tabla */}
+      {cargando && <p>Cargando incidencias...</p>}
+      {!cargando && errorLista && <div className="alert alert-danger">{errorLista}</div>}
+      {!cargando && !errorLista && (
         <TablaIncidencias incidencias={incidencias} onResolver={marcarResuelta} />
       )}
     </main>

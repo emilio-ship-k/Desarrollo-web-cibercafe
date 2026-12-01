@@ -15,7 +15,14 @@ export const ACCIONES = {
   extender: 'Extender',
   finalizar: 'Finalizar',
   resolver: 'Resolver',
+  activar: 'Activar cuenta',
+  desactivar: 'Desactivar cuenta',
 };
+
+export function textoAccion(accion) {
+  if (ACCIONES[accion]) return ACCIONES[accion];
+  return accion;
+}
 
 export function rangoAIso(desde, hasta) {
   const params = {};

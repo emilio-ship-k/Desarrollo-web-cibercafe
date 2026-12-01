@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/authContexto';
 
 // Recuadros del inicio. "roles" dice quién lo ve (igual que los links del navbar);
-// "visitante" es quien no ha iniciado sesión.
 const MODULOS = [
   {
     ruta: '/panel',
@@ -78,7 +77,9 @@ const MODULOS = [
 
 function Home() {
   const { usuario } = useAuth();
-  const rol = usuario?.rol ?? 'visitante';
+  // Sin sesión iniciada se muestran los módulos para visitantes
+  let rol = 'visitante';
+  if (usuario && usuario.rol) rol = usuario.rol;
   const modulos = MODULOS.filter((m) => m.roles.includes(rol));
 
   return (

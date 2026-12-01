@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -17,41 +17,44 @@ import ProtecionRutas from './components/ProtecionRutas';
 import { useAuth } from './context/authContexto';
 import { obtenerSalas, obtenerComputadores, obtenerTarifas } from './servicios/puestos';
 
+// Texto del precio de un PC según su tipo de puesto (ej: "$2.500 / hora")
+function textoTarifa(precios, tipoPuesto) {
+  const precio = precios[tipoPuesto];
+  if (precio === undefined || precio === null) return 'No disponible';
+  return `$${precio.toLocaleString('es-CL')} / hora`;
+}
+
 function App() {
   const { usuario } = useAuth();
-  const [pcActual, setPcActual] = useState(null);
+  const [pcActual, setPcActual] = useState(null); // PC elegido para ver su detalle
+
+  // Salas y PCs: los usan varias páginas, por eso se cargan aquí una sola vez
   const [salas, setSalas] = useState([]);
   const [pcsApi, setPcsApi] = useState([]);
   const [tarifas, setTarifas] = useState({});
   const [cargandoPuestos, setCargandoPuestos] = useState(true);
   const [errorPuestos, setErrorPuestos] = useState('');
-  const [intento, setIntento] = useState(0);
+  const [recarga, setRecarga] = useState(0); // al sumarle 1 se vuelven a pedir salas y PCs
 
+  // Pide salas y PCs al mismo tiempo (Promise.all espera a que lleguen las dos respuestas)
   useEffect(() => {
-    let activo = true;
     Promise.all([obtenerSalas(), obtenerComputadores()])
       .then(([salasApi, pcs]) => {
-        if (!activo) return;
         setSalas(salasApi);
         setPcsApi(pcs);
         setErrorPuestos('');
       })
-      .catch((error) => {
-        if (activo) setErrorPuestos(error.message);
-      })
-      .finally(() => {
-        if (activo) setCargandoPuestos(false);
-      });
-    return () => {
-      activo = false;
-    };
-  }, [intento]);
+      .catch((error) => setErrorPuestos(error.message))
+      .finally(() => setCargandoPuestos(false));
+  }, [recarga]);
 
-  const recargarPuestos = () => {
+  // Las demás páginas llaman a esta función después de un cambio (crear PC, finalizar sesión, etc.)
+  function recargarPuestos() {
     setCargandoPuestos(true);
-    setIntento((n) => n + 1);
-  };
+    setRecarga(recarga + 1);
+  }
 
+  // Las tarifas solo se muestran a quien inició sesión
   useEffect(() => {
     if (!usuario) return;
     obtenerTarifas()
@@ -59,19 +62,17 @@ function App() {
       .catch((error) => console.error('No se pudieron cargar las tarifas:', error.message));
   }, [usuario]);
 
-  const listaPcs = useMemo(() => {
-    const precios = usuario ? tarifas : {};
-    return pcsApi.map((pc) => ({
-      ...pc,
-      tarifa:
-        precios[pc.tipoPuesto] != null
-          ? `$${precios[pc.tipoPuesto].toLocaleString('es-CL')} / hora`
-          : 'No disponible',
-    }));
-  }, [pcsApi, tarifas, usuario]);
+  // Cada PC con el texto de su precio
+  let precios = {};
+  if (usuario) precios = tarifas;
+  const listaPcs = pcsApi.map((pc) => ({ ...pc, tarifa: textoTarifa(precios, pc.tipoPuesto) }));
 
-  const equipoSeleccionado =
-    (pcActual && listaPcs.find((pc) => pc.id === pcActual.id && pc.sala === pcActual.sala)) || listaPcs[0];
+  // PC que se muestra en Detalles: el elegido, o el primero de la lista si no se eligió ninguno
+  let equipoSeleccionado = listaPcs[0];
+  if (pcActual) {
+    const elegido = listaPcs.find((pc) => pc.id === pcActual.id && pc.sala === pcActual.sala);
+    if (elegido) equipoSeleccionado = elegido;
+  }
 
   return (
     <BrowserRouter>

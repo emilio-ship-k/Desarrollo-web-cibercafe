@@ -9,59 +9,70 @@ import { aFechaIso, cancelarReserva, crearReserva, obtenerClientes, obtenerReser
 
 function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const { usuario } = useAuth();
-  const puedeVerDetalle = usuario?.rol === 'operador' || usuario?.rol === 'administrador';
-  const esCliente = usuario?.rol === 'cliente';
+  let rol = null;
+  if (usuario) rol = usuario.rol;
+  const puedeVerDetalle = rol === 'operador' || rol === 'administrador';
+  const esCliente = rol === 'cliente';
+
   const [pcSeleccionado, setPcSeleccionado] = useState(null);
   const [clientes, setClientes] = useState([]);
+
+  // Reservas del cliente (se muestran abajo del mapa)
   const [misReservas, setMisReservas] = useState([]);
   const [cargandoMisReservas, setCargandoMisReservas] = useState(true);
   const [errorMisReservas, setErrorMisReservas] = useState('');
   const [recargaReservas, setRecargaReservas] = useState(0);
   const [cancelandoId, setCancelandoId] = useState(null);
+
+  // Mensajes
   const [aviso, setAviso] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
+
+  // Filtros
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroSala, setFiltroSala] = useState('todas');
 
-  const estadosDisponibles = [...new Set(listaPcs.map((pc) => pc.estado))];
+  // Estados que existen en la lista (sin repetir), para el filtro de estado
+  const estadosDisponibles = [];
+  for (const pc of listaPcs) {
+    if (!estadosDisponibles.includes(pc.estado)) estadosDisponibles.push(pc.estado);
+  }
 
-  // Filtro simultaneo por buscador de texto, sala y estado
+  // Filtro simultáneo por texto, sala y estado
+  const texto = busqueda.trim().toLowerCase();
   const pcsFiltrados = listaPcs.filter((pc) => {
-    const coincideTexto = pc.id.toLowerCase().includes(busqueda.trim().toLowerCase());
+    const coincideTexto = pc.id.toLowerCase().includes(texto);
     const coincideEstado = filtroEstado === 'todos' || pc.estado === filtroEstado;
     const coincideSala = filtroSala === 'todas' || pc.sala === filtroSala;
     return coincideTexto && coincideEstado && coincideSala;
   });
 
+  // Operador y administrador: lista de clientes para el modal de reserva
   useEffect(() => {
     if (!puedeVerDetalle) return;
-    let activo = true;
     obtenerClientes()
-      .then((datos) => activo && setClientes(datos))
+      .then(setClientes)
       .catch((err) => console.error('No se pudieron cargar los clientes:', err.message));
-    return () => {
-      activo = false;
-    };
   }, [puedeVerDetalle]);
 
+  // Cliente: sus reservas (al abrir la página y cada vez que cambia "recargaReservas")
   useEffect(() => {
     if (!esCliente) return;
-    let activo = true;
     obtenerReservas({ orden: 'asc' })
       .then((datos) => {
-        if (!activo) return;
         setMisReservas(datos);
         setErrorMisReservas('');
       })
-      .catch((err) => activo && setErrorMisReservas(err.message))
-      .finally(() => activo && setCargandoMisReservas(false));
-    return () => {
-      activo = false;
-    };
+      .catch((err) => setErrorMisReservas(err.message))
+      .finally(() => setCargandoMisReservas(false));
   }, [esCliente, recargaReservas]);
 
-  const cancelarPropia = async (reserva) => {
+  function volverACargarReservas() {
+    setRecargaReservas(recargaReservas + 1);
+  }
+
+  async function cancelarPropia(reserva) {
     setMensajeExito('');
     setAviso('');
     setCancelandoId(reserva._id);
@@ -72,12 +83,12 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
       setAviso(err.message);
     } finally {
       setCancelandoId(null);
-      setRecargaReservas((n) => n + 1);
+      volverACargarReservas();
     }
-  };
+  }
 
-  // Al hacer clic en un puesto verde, amarillo o rojo abrimos el modal
-  const manejarClickPuesto = (pc) => {
+  // Al hacer clic en un puesto se abre el modal de reserva (salvo que esté fuera de servicio)
+  function manejarClickPuesto(pc) {
     setMensajeExito('');
     if (pc.estado === 'Fuera_de_servicio') {
       setAviso(`El ${pc.id} (${pc.sala}) se encuentra fuera de servicio por problemas técnicos.`);
@@ -89,26 +100,34 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
     }
     setAviso('');
     setPcSeleccionado(pc);
-  };
+  }
 
-  const guardarReserva = async (pc, fecha, horaInicio, horaFin, clienteId) => {
+  async function guardarReserva(pc, fecha, horaInicio, horaFin, clienteId) {
+    // El cliente reserva para sí mismo; solo el operador o el administrador indican el cliente
+    let cliente;
+    if (puedeVerDetalle) cliente = clienteId;
+
     await crearReserva({
       computador: pc._id,
       inicio: aFechaIso(fecha, horaInicio),
       fin: aFechaIso(fecha, horaFin),
-      cliente: puedeVerDetalle ? clienteId : undefined,
+      cliente,
     });
     setPcSeleccionado(null);
-    setRecargaReservas((n) => n + 1);
+    volverACargarReservas();
     setMensajeExito(`Reserva creada para el ${pc.id} (${pc.sala}) el ${fecha} de ${horaInicio} a ${horaFin}.`);
-  };
+  }
 
-  // Abrir la ficha tecnica en detalles
-  const abrirDetalles = (pc) => {
+  // Guarda qué PC se eligió, para que la página Detalles muestre su ficha
+  function abrirDetalles(pc) {
     if (setPcActual) {
       setPcActual({ id: pc.id, sala: pc.sala });
     }
-  };
+  }
+
+  // El modal solo recibe clientes si quien reserva es operador o administrador
+  let clientesDelModal;
+  if (puedeVerDetalle) clientesDelModal = clientes;
 
   return (
     <main className="salas-container">
@@ -154,44 +173,43 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
         </div>
       </div>
 
-      {/* Grilla dividida por sala */}
-      {cargando ? (
-        <p>Cargando salas y puestos...</p>
-      ) : error ? (
+      {/* Mapa de puestos: carga, error, sin resultados o las salas */}
+      {cargando && <p>Cargando salas y puestos...</p>}
+
+      {!cargando && error && (
         <div className="alert alert-danger">
           {error}{' '}
           <button type="button" className="btn btn-sm btn-outline-danger ms-2" onClick={recargar}>
             Reintentar
           </button>
         </div>
-      ) : pcsFiltrados.length === 0 ? (
-        <p>No se encontraron PCs con esos criterios.</p>
-      ) : (
-        salas.map(({ _id, nombre: sala }) => {
-          const pcsDeSala = pcsFiltrados.filter((pc) => pc.sala === sala);
-          if (pcsDeSala.length === 0) return null;
+      )}
+
+      {!cargando && !error && pcsFiltrados.length === 0 && <p>No se encontraron PCs con esos criterios.</p>}
+
+      {!cargando && !error && pcsFiltrados.length > 0 &&
+        salas.map((sala) => {
+          const pcsDeSala = pcsFiltrados.filter((pc) => pc.sala === sala.nombre);
+          if (pcsDeSala.length === 0) return null; // sala sin PCs que coincidan: no se muestra
 
           return (
-            <section key={_id} className="sala-bloque">
-              <h3>{sala}</h3>
+            <section key={sala._id} className="sala-bloque">
+              <h3>{sala.nombre}</h3>
               <div className="grilla-pcs">
                 {pcsDeSala.map((pc) => (
                   <div key={`${pc.sala}-${pc.id}`} className="tarjeta-puesto-contenedor text-center">
+                    {/* El color del puesto sale de su estado (clase pc-Disponible, pc-En_uso, etc.) */}
                     <div
                       className={`puesto pc-${pc.estado}`}
                       title={`${pc.id} (${pc.sala}) | Estado: ${pc.estado.replace('_', ' ')} | Motivo: ${pc.motivo}`}
                       onClick={() => manejarClickPuesto(pc)}
-                      style={{ cursor: pc.estado !== 'Fuera_de_servicio' ? 'pointer' : 'not-allowed' }}
+                      style={{ cursor: pc.estado === 'Fuera_de_servicio' ? 'not-allowed' : 'pointer' }}
                     >
                       {pc.id}
                     </div>
 
                     {puedeVerDetalle && (
-                      <Link
-                        to="/detalles"
-                        className="link-detalle-puesto"
-                        onClick={() => abrirDetalles(pc)}
-                      >
+                      <Link to="/detalles" className="link-detalle-puesto" onClick={() => abrirDetalles(pc)}>
                         Ver detalle
                       </Link>
                     )}
@@ -200,14 +218,14 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
               </div>
             </section>
           );
-        })
-      )}
+        })}
 
+      {/* Reservas del cliente */}
       {esCliente && (
         <div className="mt-4">
-          {cargandoMisReservas ? (
-            <p className="text-muted" role="status">Cargando tus reservas...</p>
-          ) : errorMisReservas ? (
+          {cargandoMisReservas && <p className="text-muted" role="status">Cargando tus reservas...</p>}
+
+          {!cargandoMisReservas && errorMisReservas && (
             <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
               <span className="me-auto">No se pudieron cargar tus reservas: {errorMisReservas}</span>
               <button
@@ -215,13 +233,15 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
                 className="btn btn-sm btn-outline-danger"
                 onClick={() => {
                   setCargandoMisReservas(true);
-                  setRecargaReservas((n) => n + 1);
+                  volverACargarReservas();
                 }}
               >
                 Reintentar
               </button>
             </div>
-          ) : (
+          )}
+
+          {!cargandoMisReservas && !errorMisReservas && (
             <TablaReservas
               reservas={misReservas}
               esPersonal={false}
@@ -232,11 +252,11 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
         </div>
       )}
 
-      {/* Modal de reserva interactivo */}
+      {/* Modal de reserva */}
       {pcSeleccionado && (
         <Modal_Reserva
           pc={pcSeleccionado}
-          clientes={puedeVerDetalle ? clientes : undefined}
+          clientes={clientesDelModal}
           funcionCerrar={() => setPcSeleccionado(null)}
           funcionConfirmar={guardarReserva}
         />

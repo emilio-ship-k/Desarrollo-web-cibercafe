@@ -18,23 +18,52 @@ import '../css/Sesiones.css';
 const HORA = { hour: '2-digit', minute: '2-digit', hour12: false };
 const OPCIONES_MINUTOS = [30, 60, 90, 120];
 
+// Devuelve el nombre de un objeto (cliente, PC...) o un texto por defecto si no existe
+function nombreDe(objeto, porDefecto) {
+  if (objeto && objeto.nombre) return objeto.nombre;
+  return porDefecto;
+}
+
+// Convierte una reserva en una fila de la tabla "Próximas reservas en espera"
+function filaDeEspera(reserva) {
+  const inicio = new Date(reserva.inicio);
+  const fin = new Date(reserva.fin);
+  const dia = inicio.toLocaleDateString('es-CL');
+  const desde = inicio.toLocaleTimeString('es-CL', HORA);
+  const hasta = fin.toLocaleTimeString('es-CL', HORA);
+
+  return {
+    id: reserva._id,
+    puesto: nombreDe(reserva.computador, 'PC eliminado'),
+    cliente: nombreDe(reserva.cliente, '-'),
+    horario: `${dia} ${desde} - ${hasta} hrs`,
+    estado: 'Confirmada',
+  };
+}
+
+// Gestión de sesiones (operador y administrador): iniciar, extender y cobrar.
 function Sesiones({ listaPcs = [], recargar }) {
+  // Listas
   const [sesiones, setSesiones] = useState([]);
   const [proximasReservas, setProximasReservas] = useState([]);
   const [clientes, setClientes] = useState([]);
+  const [cargandoListas, setCargandoListas] = useState(true);
+  const [errorListas, setErrorListas] = useState('');
   const [recarga, setRecarga] = useState(0);
+
   const [ahora, setAhora] = useState(() => Date.now());
 
+  // Formulario para iniciar una sesión
   const [computadorId, setComputadorId] = useState('');
   const [clienteId, setClienteId] = useState('');
   const [minutos, setMinutos] = useState(60);
+  const [enviando, setEnviando] = useState(false);
+
+  // Mensajes y acciones en curso
   const [errorValidacion, setErrorValidacion] = useState('');
   const [mensajeAlerta, setMensajeAlerta] = useState('');
   const [cobroPendiente, setCobroPendiente] = useState(null);
-  const [enviando, setEnviando] = useState(false);
   const [trabajandoId, setTrabajandoId] = useState(null);
-  const [cargandoListas, setCargandoListas] = useState(true);
-  const [errorListas, setErrorListas] = useState('');
 
   const pcsParaSesion = listaPcs.filter((pc) => pc.estado === 'Disponible' || pc.estado === 'Reservado');
 
@@ -43,49 +72,37 @@ function Sesiones({ listaPcs = [], recargar }) {
     return () => clearInterval(intervalo);
   }, []);
 
+  // Clientes para el formulario
   useEffect(() => {
-    let activo = true;
     obtenerClientes()
-      .then((datos) => activo && setClientes(datos))
-      .catch((error) => activo && setErrorValidacion(error.message));
-    return () => {
-      activo = false;
-    };
+      .then(setClientes)
+      .catch((error) => setErrorValidacion(error.message));
   }, []);
 
   useEffect(() => {
-    let activo = true;
     Promise.all([
       obtenerSesiones({ estado: 'activa' }),
       obtenerReservas({ estado: 'confirmada', desde: new Date().toISOString(), orden: 'asc' }),
     ])
-      .then(([activas, datos]) => {
-        if (!activo) return;
+      .then(([activas, reservas]) => {
         setSesiones(activas);
+        setProximasReservas(reservas.slice(0, 10).map(filaDeEspera));
         setErrorListas('');
-        setProximasReservas(
-          datos.slice(0, 10).map((r) => ({
-            id: r._id,
-            puesto: r.computador?.nombre ?? 'PC eliminado',
-            cliente: r.cliente?.nombre ?? '-',
-            horario: `${new Date(r.inicio).toLocaleDateString('es-CL')} ${new Date(r.inicio).toLocaleTimeString('es-CL', HORA)} - ${new Date(r.fin).toLocaleTimeString('es-CL', HORA)} hrs`,
-            estado: 'Confirmada',
-          }))
-        );
       })
-      .catch((error) => activo && setErrorListas(error.message))
-      .finally(() => activo && setCargandoListas(false));
-    return () => {
-      activo = false;
-    };
+      .catch((error) => setErrorListas(error.message))
+      .finally(() => setCargandoListas(false));
   }, [recarga]);
 
-  const refrescar = () => {
-    setRecarga((n) => n + 1);
-    recargar?.();
-  };
+  function volverACargar() {
+    setRecarga(recarga + 1);
+  }
 
-  const registrarSesion = async (e) => {
+  function refrescar() {
+    volverACargar();
+    if (recargar) recargar();
+  }
+
+  async function registrarSesion(e) {
     e.preventDefault();
     setMensajeAlerta('');
 
@@ -102,9 +119,10 @@ function Sesiones({ listaPcs = [], recargar }) {
     setErrorValidacion('');
     try {
       await iniciarSesion({ computador: computadorId, cliente: clienteId, minutos: Number(minutos) });
+
       const pc = listaPcs.find((p) => p._id === computadorId);
       const cliente = clientes.find((c) => c._id === clienteId);
-      setMensajeAlerta(`Sesión iniciada con éxito para ${cliente?.nombre ?? 'el cliente'} en ${pc?.nombre ?? 'el puesto'}.`);
+      setMensajeAlerta(`Sesión iniciada con éxito para ${nombreDe(cliente, 'el cliente')} en ${nombreDe(pc, 'el puesto')}.`);
       setComputadorId('');
       setClienteId('');
       setMinutos(60);
@@ -115,36 +133,40 @@ function Sesiones({ listaPcs = [], recargar }) {
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
-  const extenderTiempo = async (sesion) => {
+  // Botón "+30 min" de la tabla
+  async function extenderTiempo(sesion) {
     setMensajeAlerta('');
     setErrorValidacion('');
     setTrabajandoId(sesion._id);
     try {
       await extenderSesion(sesion._id, 30);
-      setMensajeAlerta(`Se agregaron 30 minutos a la sesión de ${sesion.cliente?.nombre ?? 'el cliente'}.`);
-      setRecarga((n) => n + 1);
+      setMensajeAlerta(`Se agregaron 30 minutos a la sesión de ${nombreDe(sesion.cliente, 'el cliente')}.`);
+      volverACargar();
     } catch (error) {
       setErrorValidacion(error.message);
     } finally {
       setTrabajandoId(null);
     }
-  };
+  }
 
-  const confirmarCobro = async () => {
+  // Confirmar el pago del recibo: el servidor calcula el monto final y libera el PC
+  async function confirmarCobro() {
     setMensajeAlerta('');
     setErrorValidacion('');
     setEnviando(true);
     try {
-      const { sesion, estadoComputador } = await finalizarSesion(cobroPendiente._id);
-      setMensajeAlerta(
-        `Cobro finalizado: ${formatearPesos(sesion.monto)} (${formatearDuracion(sesion.duracionMin)}) por ${cobroPendiente.cliente?.nombre ?? 'el cliente'}. ${
-          estadoComputador === 'Fuera_de_servicio'
-            ? 'El equipo quedó fuera de servicio por una incidencia abierta.'
-            : 'Puesto liberado.'
-        }`
-      );
+      const resultado = await finalizarSesion(cobroPendiente._id);
+      const sesion = resultado.sesion;
+
+      let estadoPuesto = 'Puesto liberado.';
+      if (resultado.estadoComputador === 'Fuera_de_servicio') {
+        estadoPuesto = 'El equipo quedó fuera de servicio por una incidencia abierta.';
+      }
+
+      const cobro = `${formatearPesos(sesion.monto)} (${formatearDuracion(sesion.duracionMin)})`;
+      setMensajeAlerta(`Cobro finalizado: ${cobro} por ${nombreDe(cobroPendiente.cliente, 'el cliente')}. ${estadoPuesto}`);
       setCobroPendiente(null);
       refrescar();
     } catch (error) {
@@ -154,9 +176,10 @@ function Sesiones({ listaPcs = [], recargar }) {
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
-  const minutosCobro = cobroPendiente ? minutosUsados(cobroPendiente.inicio, ahora) : 0;
+  let minutosCobro = 0;
+  if (cobroPendiente) minutosCobro = minutosUsados(cobroPendiente.inicio, ahora);
 
   return (
     <main className="sesiones-container">
@@ -179,8 +202,8 @@ function Sesiones({ listaPcs = [], recargar }) {
         <div className="card border-primary mb-4 shadow-sm">
           <div className="card-header bg-primary text-white fw-bold">Recibo de Cierre y Cobro Total</div>
           <div className="card-body">
-            <p className="mb-1"><strong>Equipo:</strong> {cobroPendiente.computador?.nombre}</p>
-            <p className="mb-1"><strong>Cliente:</strong> {cobroPendiente.cliente?.nombre}</p>
+            <p className="mb-1"><strong>Equipo:</strong> {nombreDe(cobroPendiente.computador, '')}</p>
+            <p className="mb-1"><strong>Cliente:</strong> {nombreDe(cobroPendiente.cliente, '')}</p>
             <p className="mb-2"><strong>Tiempo registrado:</strong> {formatearDuracion(minutosCobro)}</p>
             <h4 className="text-success fw-bold mb-1">
               Total a pagar: {formatearPesos(montoEstimado(cobroPendiente.precioPorHora, minutosCobro))}
@@ -240,9 +263,10 @@ function Sesiones({ listaPcs = [], recargar }) {
         </div>
       </div>
 
-      {cargandoListas ? (
-        <p className="text-muted" role="status">Cargando sesiones y reservas...</p>
-      ) : errorListas ? (
+      {/* Listas: carga, error o las dos tablas */}
+      {cargandoListas && <p className="text-muted" role="status">Cargando sesiones y reservas...</p>}
+
+      {!cargandoListas && errorListas && (
         <div className="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
           <span className="me-auto">{errorListas}</span>
           <button
@@ -250,13 +274,15 @@ function Sesiones({ listaPcs = [], recargar }) {
             className="btn btn-sm btn-outline-danger"
             onClick={() => {
               setCargandoListas(true);
-              setRecarga((n) => n + 1);
+              volverACargar();
             }}
           >
             Reintentar
           </button>
         </div>
-      ) : (
+      )}
+
+      {!cargandoListas && !errorListas && (
         <>
           <TablaSesiones
             sesiones={sesiones}

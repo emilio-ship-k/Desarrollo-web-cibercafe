@@ -11,7 +11,7 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
   const [errorModal, setErrorModal] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  const manejarEnvio = async (e) => {
+  async function manejarEnvio(e) {
     e.preventDefault();
     setErrorModal('');
 
@@ -20,7 +20,7 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
       return;
     }
     if (horarioYaPaso(fecha, horaInicio)) {
-      setErrorModal('La hora de inicio ya paso. Elige una hora futura.');
+      setErrorModal('La hora de inicio ya pasó. Elige una hora futura.');
       return;
     }
     if (horaFin <= horaInicio) {
@@ -40,7 +40,7 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
   return (
     <div className="fondo-modal-oscuro">

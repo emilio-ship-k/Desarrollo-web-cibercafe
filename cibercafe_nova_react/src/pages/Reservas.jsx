@@ -14,10 +14,14 @@ import {
 } from '../servicios/reservas';
 import '../css/Sesiones.css';
 
+// Reserva de puestos (operador y administrador): agendar para un cliente y ver/cancelar las reservas de todos.
 function Reservas() {
   const { usuario } = useAuth();
-  const esPersonal = usuario?.rol === 'operador' || usuario?.rol === 'administrador';
+  let rol = null;
+  if (usuario) rol = usuario.rol;
+  const esPersonal = rol === 'operador' || rol === 'administrador';
 
+  // Lista de reservas
   const [reservas, setReservas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState('');
@@ -27,68 +31,69 @@ function Reservas() {
   const [clientes, setClientes] = useState([]);
   const [disponibles, setDisponibles] = useState([]);
 
+  // Formulario
+  const inicial = horarioInicial();
   const [clienteId, setClienteId] = useState('');
   const [computadorId, setComputadorId] = useState('');
-  const [{ fecha, horaInicio, horaFin }, setHorario] = useState(horarioInicial);
+  const [fecha, setFecha] = useState(inicial.fecha);
+  const [horaInicio, setHoraInicio] = useState(inicial.horaInicio);
+  const [horaFin, setHoraFin] = useState(inicial.horaFin);
   const [errorValidacion, setErrorValidacion] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  const hoy = horarioInicial().fecha;
-  const horarioValido = Boolean(fecha && horaInicio && horaFin) && horaFin > horaInicio;
+  const hoy = inicial.fecha;
+  // El horario sirve si está completo y la hora de fin es posterior a la de inicio
+  const horarioCompleto = Boolean(fecha && horaInicio && horaFin);
+  const horarioValido = horarioCompleto && horaFin > horaInicio;
 
+  // Reservas de todos (al abrir la página y cada vez que cambia "recarga")
   useEffect(() => {
-    let activo = true;
     obtenerReservas({ orden: 'asc' })
       .then((datos) => {
-        if (!activo) return;
         setReservas(datos);
         setErrorLista('');
       })
-      .catch((error) => activo && setErrorLista(error.message))
-      .finally(() => activo && setCargando(false));
-    return () => {
-      activo = false;
-    };
+      .catch((error) => setErrorLista(error.message))
+      .finally(() => setCargando(false));
   }, [recarga]);
 
+  // Clientes, para elegir a quién es la reserva
   useEffect(() => {
     if (!esPersonal) return;
-    let activo = true;
     obtenerClientes()
-      .then((datos) => activo && setClientes(datos))
-      .catch((error) => activo && setErrorValidacion(error.message));
-    return () => {
-      activo = false;
-    };
+      .then(setClientes)
+      .catch((error) => setErrorValidacion(error.message));
   }, [esPersonal]);
 
+  // PCs libres, se vuelven a pedir cada vez que cambia el horario
   useEffect(() => {
     if (!horarioValido) return;
-    let activo = true;
     obtenerDisponibles(aFechaIso(fecha, horaInicio), aFechaIso(fecha, horaFin))
       .then((pcs) => {
-        if (!activo) return;
         setDisponibles(pcs);
-        setComputadorId((actual) => (pcs.some((pc) => pc._id === actual) ? actual : ''));
+        // Si el PC elegido ya no está libre en el nuevo horario, se limpia la selección
+        setComputadorId((elegido) => {
+          const sigueLibre = pcs.some((pc) => pc._id === elegido);
+          if (sigueLibre) return elegido;
+          return '';
+        });
       })
-      .catch((error) => activo && setErrorValidacion(error.message));
-    return () => {
-      activo = false;
-    };
+      .catch((error) => setErrorValidacion(error.message));
   }, [fecha, horaInicio, horaFin, horarioValido, recarga]);
 
-  const pcsLibres = horarioValido ? disponibles : [];
+  function volverACargar() {
+    setRecarga(recarga + 1);
+  }
 
-  const cambiarHorario = (campo, valor) => {
-    setHorario((actual) => ({ ...actual, [campo]: valor }));
-    setErrorValidacion('');
-  };
+  let pcsLibres = [];
+  if (horarioValido) pcsLibres = disponibles;
 
-  const guardarReserva = async (e) => {
+  async function guardarReserva(e) {
     e.preventDefault();
     setMensajeExito('');
 
+    // Validar antes de enviar
     if (esPersonal && !clienteId) {
       setErrorValidacion('Selecciona el cliente para quien es la reserva.');
       return;
@@ -106,6 +111,10 @@ function Reservas() {
       return;
     }
 
+    // Enviar al servidor
+    let cliente;
+    if (esPersonal) cliente = clienteId;
+
     setEnviando(true);
     setErrorValidacion('');
     try {
@@ -113,34 +122,43 @@ function Reservas() {
         computador: computadorId,
         inicio: aFechaIso(fecha, horaInicio),
         fin: aFechaIso(fecha, horaFin),
-        cliente: esPersonal ? clienteId : undefined,
+        cliente,
       });
+
       const pc = pcsLibres.find((p) => p._id === computadorId);
-      setMensajeExito(`Reserva creada para ${pc?.nombre ?? 'el puesto'} de ${horaInicio} a ${horaFin}.`);
+      let nombrePuesto = 'el puesto';
+      if (pc) nombrePuesto = pc.nombre;
+      setMensajeExito(`Reserva creada para ${nombrePuesto} de ${horaInicio} a ${horaFin}.`);
       setComputadorId('');
-      setRecarga((n) => n + 1);
+      volverACargar();
     } catch (error) {
       setErrorValidacion(error.message);
-      setRecarga((n) => n + 1);
+      volverACargar();
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
-  const cancelar = async (reserva) => {
+  async function cancelar(reserva) {
     setMensajeExito('');
     setErrorValidacion('');
     setCancelandoId(reserva._id);
     try {
       await cancelarReserva(reserva._id);
-      setMensajeExito(`Reserva de ${reserva.cliente?.nombre ?? 'cliente'} cancelada correctamente.`);
+      let nombreCliente = 'cliente';
+      if (reserva.cliente) nombreCliente = reserva.cliente.nombre;
+      setMensajeExito(`Reserva de ${nombreCliente} cancelada correctamente.`);
     } catch (error) {
       setErrorValidacion(error.message);
     } finally {
       setCancelandoId(null);
-      setRecarga((n) => n + 1);
+      volverACargar();
     }
-  };
+  }
+
+  // Texto de la primera opción de la lista de PCs
+  let textoOpcionPcs = 'Elige un horario válido';
+  if (horarioValido) textoOpcionPcs = `Selecciona (${pcsLibres.length} libres)`;
 
   return (
     <main className="sesiones-container">
@@ -196,7 +214,10 @@ function Reservas() {
                   className="form-control form-control-sm"
                   min={hoy}
                   value={fecha}
-                  onChange={(e) => cambiarHorario('fecha', e.target.value)}
+                  onChange={(e) => {
+                    setFecha(e.target.value);
+                    setErrorValidacion('');
+                  }}
                   required
                 />
               </div>
@@ -207,7 +228,10 @@ function Reservas() {
                   type="time"
                   className="form-control form-control-sm"
                   value={horaInicio}
-                  onChange={(e) => cambiarHorario('horaInicio', e.target.value)}
+                  onChange={(e) => {
+                    setHoraInicio(e.target.value);
+                    setErrorValidacion('');
+                  }}
                   required
                 />
               </div>
@@ -218,7 +242,10 @@ function Reservas() {
                   type="time"
                   className="form-control form-control-sm"
                   value={horaFin}
-                  onChange={(e) => cambiarHorario('horaFin', e.target.value)}
+                  onChange={(e) => {
+                    setHoraFin(e.target.value);
+                    setErrorValidacion('');
+                  }}
                   required
                 />
               </div>
@@ -231,12 +258,10 @@ function Reservas() {
                   onChange={(e) => setComputadorId(e.target.value)}
                   disabled={!horarioValido}
                 >
-                  <option value="">
-                    {horarioValido ? `Selecciona (${pcsLibres.length} libres)` : 'Elige un horario válido'}
-                  </option>
+                  <option value="">{textoOpcionPcs}</option>
                   {pcsLibres.map((pc) => (
                     <option key={pc._id} value={pc._id}>
-                      {pc.nombre} - {pc.sala?.nombre}
+                      {pc.nombre} - {pc.sala ? pc.sala.nombre : ''}
                     </option>
                   ))}
                 </select>
@@ -252,11 +277,10 @@ function Reservas() {
         </div>
       </div>
 
-      {cargando ? (
-        <p>Cargando reservas...</p>
-      ) : errorLista ? (
-        <div className="alert alert-danger">{errorLista}</div>
-      ) : (
+      {/* Lista de reservas: carga, error o la tabla */}
+      {cargando && <p>Cargando reservas...</p>}
+      {!cargando && errorLista && <div className="alert alert-danger">{errorLista}</div>}
+      {!cargando && !errorLista && (
         <TablaReservas
           reservas={reservas}
           esPersonal={esPersonal}

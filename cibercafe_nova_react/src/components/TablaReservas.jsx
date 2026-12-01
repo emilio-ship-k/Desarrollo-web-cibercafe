@@ -12,22 +12,45 @@ const COLOR_ESTADO = {
 
 function sePuedeCancelar(reserva, esPersonal) {
   if (reserva.estado !== 'confirmada') return false;
-  const limite = esPersonal ? reserva.fin : reserva.inicio;
+
+  let limite = reserva.inicio;
+  if (esPersonal) limite = reserva.fin;
   return new Date(limite) > new Date();
+}
+
+function nombreDe(objeto, porDefecto) {
+  if (objeto && objeto.nombre) return objeto.nombre;
+  return porDefecto;
+}
+
+function claseEstado(estado) {
+  if (COLOR_ESTADO[estado]) return COLOR_ESTADO[estado];
+  return 'badge bg-light text-dark';
+}
+
+function conMayuscula(texto) {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId, titulo, mensajeVacio }) {
   const [confirmandoId, setConfirmandoId] = useState(null);
 
-  const confirmar = (reserva) => {
+  function confirmar(reserva) {
     setConfirmandoId(null);
     onCancelar(reserva);
-  };
+  }
+
+  let tituloTabla = titulo;
+  if (!tituloTabla && esPersonal) tituloTabla = 'Listado de Reservas';
+  if (!tituloTabla && !esPersonal) tituloTabla = 'Mis Reservas';
+
+  let textoVacio = mensajeVacio;
+  if (!textoVacio) textoVacio = 'No hay reservas registradas.';
 
   return (
     <div className="tarjeta-sesion">
       <div className="tarjeta-sesion-header">
-        {titulo ?? (esPersonal ? 'Listado de Reservas' : 'Mis Reservas')} ({reservas.length})
+        {tituloTabla} ({reservas.length})
       </div>
       <div className="table-responsive">
         <table className="tabla-base">
@@ -42,66 +65,66 @@ function TablaReservas({ reservas, esPersonal, onCancelar, cancelandoId, titulo,
             </tr>
           </thead>
           <tbody>
-            {reservas.length === 0 ? (
+            {reservas.length === 0 && (
               <tr>
                 <td colSpan="6" className="text-center py-4 text-muted">
-                  {mensajeVacio ?? 'No hay reservas registradas.'}
+                  {textoVacio}
                 </td>
               </tr>
-            ) : (
-              reservas.map((r) => {
-                const inicio = new Date(r.inicio);
-                const fin = new Date(r.fin);
-                return (
-                  <tr key={r._id}>
-                    <td data-label="Puesto" className="fw-bold">{r.computador?.nombre ?? 'PC eliminado'}</td>
-                    <td data-label="Cliente">{r.cliente?.nombre ?? '-'}</td>
-                    <td data-label="Fecha">{inicio.toLocaleDateString('es-CL', ZONA)}</td>
-                    <td data-label="Horario">
-                      {inicio.toLocaleTimeString('es-CL', HORA)} - {fin.toLocaleTimeString('es-CL', HORA)} hrs
-                    </td>
-                    <td data-label="Estado">
-                      <span className={COLOR_ESTADO[r.estado] ?? 'badge bg-light text-dark'}>
-                        {r.estado.charAt(0).toUpperCase() + r.estado.slice(1)}
-                      </span>
-                    </td>
-                    <td data-label="Acción">
-                      <div className="acciones-grupo">
-                        {sePuedeCancelar(r, esPersonal) &&
-                          (confirmandoId === r._id ? (
-                            <>
-                              <span className="small fw-semibold me-1">¿Cancelar?</span>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-danger fw-bold"
-                                onClick={() => confirmar(r)}
-                              >
-                                Sí
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary"
-                                onClick={() => setConfirmandoId(null)}
-                              >
-                                No
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-danger fw-bold"
-                              disabled={cancelandoId === r._id}
-                              onClick={() => setConfirmandoId(r._id)}
-                            >
-                              {cancelandoId === r._id ? 'Cancelando...' : 'Cancelar'}
-                            </button>
-                          ))}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
             )}
+            {reservas.map((r) => {
+              const inicio = new Date(r.inicio);
+              const fin = new Date(r.fin);
+              const cancelando = cancelandoId === r._id;
+              const puedeCancelar = sePuedeCancelar(r, esPersonal);
+              return (
+                <tr key={r._id}>
+                  <td data-label="Puesto" className="fw-bold">{nombreDe(r.computador, 'PC eliminado')}</td>
+                  <td data-label="Cliente">{nombreDe(r.cliente, '-')}</td>
+                  <td data-label="Fecha">{inicio.toLocaleDateString('es-CL', ZONA)}</td>
+                  <td data-label="Horario">
+                    {inicio.toLocaleTimeString('es-CL', HORA)} - {fin.toLocaleTimeString('es-CL', HORA)} hrs
+                  </td>
+                  <td data-label="Estado">
+                    <span className={claseEstado(r.estado)}>{conMayuscula(r.estado)}</span>
+                  </td>
+                  <td data-label="Acción">
+                    <div className="acciones-grupo">
+                      {puedeCancelar && confirmandoId !== r._id && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger fw-bold"
+                          disabled={cancelando}
+                          onClick={() => setConfirmandoId(r._id)}
+                        >
+                          {cancelando ? 'Cancelando...' : 'Cancelar'}
+                        </button>
+                      )}
+
+                      {puedeCancelar && confirmandoId === r._id && (
+                        <>
+                          <span className="small fw-semibold me-1">¿Cancelar?</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger fw-bold"
+                            onClick={() => confirmar(r)}
+                          >
+                            Sí
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary"
+                            onClick={() => setConfirmandoId(null)}
+                          >
+                            No
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

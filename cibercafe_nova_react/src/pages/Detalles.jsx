@@ -13,21 +13,41 @@ import '../css/Detalles.css';
 const FECHA = { dateStyle: 'short', timeStyle: 'short' };
 const HORA = { hour: '2-digit', minute: '2-digit', hour12: false };
 
+function nombreDe(objeto, porDefecto) {
+  if (objeto && objeto.nombre) return objeto.nombre;
+  return porDefecto;
+}
+
+// Texto de la reserva más próxima
 function textoReserva(reserva) {
   if (!reserva) return 'Sin reservas programadas';
   const inicio = new Date(reserva.inicio);
   const fin = new Date(reserva.fin);
-  return `${reserva.cliente?.nombre ?? 'Cliente'} - ${inicio.toLocaleDateString('es-CL')} ${inicio.toLocaleTimeString('es-CL', HORA)} a ${fin.toLocaleTimeString('es-CL', HORA)}`;
+  const dia = inicio.toLocaleDateString('es-CL');
+  const desde = inicio.toLocaleTimeString('es-CL', HORA);
+  const hasta = fin.toLocaleTimeString('es-CL', HORA);
+  return `${nombreDe(reserva.cliente, 'Cliente')} - ${dia} ${desde} a ${hasta}`;
 }
 
+// Texto de la sesión en curso
 function textoSesion(sesion) {
   if (!sesion) return 'Sin sesión activa';
   const inicio = new Date(sesion.inicio).toLocaleTimeString('es-CL', HORA);
   const fin = new Date(sesion.finPrevisto).toLocaleTimeString('es-CL', HORA);
-  return `${sesion.cliente?.nombre ?? 'Cliente'} - desde ${inicio}, previsto hasta ${fin}`;
+  return `${nombreDe(sesion.cliente, 'Cliente')} - desde ${inicio}, previsto hasta ${fin}`;
 }
 
+// Clase del recuadro de estado según el estado del PC (define su color)
+function claseEstado(estado) {
+  if (estado === 'Disponible') return 'estado-badge disponible-det';
+  if (estado === 'En_uso') return 'estado-badge uso';
+  if (estado === 'Reservado') return 'estado-badge reservado-det';
+  return 'estado-badge fuera-servicio-det';
+}
+
+// Ficha de un PC (operador y administrador): datos, sesión actual, reserva próxima e incidencias.
 function Detalles({ equipo, recargar }) {
+  // Datos que se piden al servidor (sesión, reserva e incidencias del PC)
   const [ficha, setFicha] = useState(null);
   const [recargaFicha, setRecargaFicha] = useState(0);
   const [errorFicha, setErrorFicha] = useState('');
@@ -42,21 +62,19 @@ function Detalles({ equipo, recargar }) {
   const [errorTexto, setErrorTexto] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
 
-  const equipoId = equipo?._id;
+  let equipoId = null;
+  if (equipo) equipoId = equipo._id;
 
   useEffect(() => {
     if (!equipoId) return;
-    let activo = true;
     Promise.all([obtenerFichaComputador(equipoId), obtenerSesiones({ estado: 'activa', computador: equipoId })])
       .then(([datos, sesionesActivas]) => {
-        if (!activo) return;
-        setFicha({ id: equipoId, ...datos, sesionActiva: sesionesActivas[0] ?? null });
+        let sesionActiva = null;
+        if (sesionesActivas.length > 0) sesionActiva = sesionesActivas[0];
+        setFicha({ id: equipoId, ...datos, sesionActiva });
         setErrorFicha('');
       })
-      .catch((error) => activo && setErrorFicha(error.message));
-    return () => {
-      activo = false;
-    };
+      .catch((error) => setErrorFicha(error.message));
   }, [equipoId, recargaFicha]);
 
   if (!equipo) {
@@ -68,22 +86,18 @@ function Detalles({ equipo, recargar }) {
     );
   }
 
-  const fichaActual = ficha?.id === equipoId ? ficha : null;
-  const abiertas = fichaActual?.incidenciasAbiertas ?? [];
+  let fichaActual = null;
+  if (ficha && ficha.id === equipoId) fichaActual = ficha;
 
-  const obtenerColorBadge = () => {
-    if (equipo.estado === 'Disponible') return 'estado-badge disponible-det';
-    if (equipo.estado === 'En_uso') return 'estado-badge uso';
-    if (equipo.estado === 'Reservado') return 'estado-badge reservado-det';
-    return 'estado-badge fuera-servicio-det';
-  };
+  let abiertas = [];
+  if (fichaActual && fichaActual.incidenciasAbiertas) abiertas = fichaActual.incidenciasAbiertas;
 
-  const refrescar = () => {
-    setRecargaFicha((n) => n + 1);
-    recargar?.();
-  };
+  function refrescar() {
+    setRecargaFicha(recargaFicha + 1);
+    if (recargar) recargar();
+  }
 
-  const manejarReporte = async (e) => {
+  async function manejarReporte(e) {
     e.preventDefault();
     setMensajeExito('');
 
@@ -95,15 +109,16 @@ function Detalles({ equipo, recargar }) {
     setEnviando(true);
     setErrorTexto('');
     try {
-      const { estadoComputador } = await reportarIncidencia({
+      const resultado = await reportarIncidencia({
         computador: equipoId,
         descripcion: armarDescripcion(tipo, prioridad, descripcion),
       });
-      setMensajeExito(
-        estadoComputador === 'En_uso'
-          ? `Incidencia reportada en ${equipo.id}. Está en uso: quedará fuera de servicio al cerrar la sesión.`
-          : `Incidencia reportada en ${equipo.id}. El equipo se marcó como Fuera de servicio.`
-      );
+
+      if (resultado.estadoComputador === 'En_uso') {
+        setMensajeExito(`Incidencia reportada en ${equipo.id}. Está en uso: quedará fuera de servicio al cerrar la sesión.`);
+      } else {
+        setMensajeExito(`Incidencia reportada en ${equipo.id}. El equipo se marcó como Fuera de servicio.`);
+      }
       setDescripcion('');
       setMostrarFormulario(false);
       refrescar();
@@ -112,9 +127,9 @@ function Detalles({ equipo, recargar }) {
     } finally {
       setEnviando(false);
     }
-  };
+  }
 
-  const manejarResolucion = async (incidencia) => {
+  async function manejarResolucion(incidencia) {
     setMensajeExito('');
     setEnviando(true);
     setErrorTexto('');
@@ -129,7 +144,10 @@ function Detalles({ equipo, recargar }) {
     } finally {
       setEnviando(false);
     }
-  };
+  }
+
+  let mensajeError = errorFicha;
+  if (errorTexto) mensajeError = errorTexto;
 
   return (
     <main className="detalles-main container">
@@ -143,7 +161,7 @@ function Detalles({ equipo, recargar }) {
             <h1>{equipo.nombre}</h1>
             <span className="badge bg-light text-dark border mt-1">{equipo.sala}</span>
           </div>
-          <p className={obtenerColorBadge()}>{equipo.estado.replace('_', ' ').toUpperCase()}</p>
+          <p className={claseEstado(equipo.estado)}>{equipo.estado.replace('_', ' ').toUpperCase()}</p>
         </header>
 
         <dl className="lista-especificaciones mb-4">
@@ -167,26 +185,24 @@ function Detalles({ equipo, recargar }) {
           <div className="alert alert-success py-2 px-3 small fw-bold mb-3">{mensajeExito}</div>
         )}
 
-        {(errorTexto || errorFicha) && (
-          <div className="alert alert-danger py-2 px-3 small fw-bold mb-3">{errorTexto || errorFicha}</div>
-        )}
+        {mensajeError && <div className="alert alert-danger py-2 px-3 small fw-bold mb-3">{mensajeError}</div>}
 
         <section className="alerta-detalle">
           <h5 className="fw-bold mb-2">Incidencias del equipo</h5>
 
-          {abiertas.length === 0 ? (
-            <p className="small text-muted mb-3">No hay incidencias abiertas en este equipo.</p>
-          ) : (
+          {abiertas.length === 0 && <p className="small text-muted mb-3">No hay incidencias abiertas en este equipo.</p>}
+
+          {abiertas.length > 0 && (
             <ul className="list-unstyled mb-3">
               {abiertas.map((inc) => {
-                const { tipo: tipoInc, prioridad: prioridadInc, texto } = separarDescripcion(inc.descripcion);
+                const partes = separarDescripcion(inc.descripcion);
                 return (
                   <li key={inc._id} className="border rounded p-2 mb-2 bg-white">
                     <div className="d-flex justify-content-between align-items-start gap-2">
                       <div>
-                        <div className="fw-semibold">{texto}</div>
+                        <div className="fw-semibold">{partes.texto}</div>
                         <div className="small text-muted">
-                          {tipoInc} - {prioridadInc} - {new Date(inc.createdAt).toLocaleString('es-CL', FECHA)}
+                          {partes.tipo} - {partes.prioridad} - {new Date(inc.createdAt).toLocaleString('es-CL', FECHA)}
                         </div>
                       </div>
                       <button
@@ -236,7 +252,7 @@ function Detalles({ equipo, recargar }) {
             </ul>
           )}
 
-          {mostrarFormulario ? (
+          {mostrarFormulario && (
             <form onSubmit={manejarReporte}>
               <div className="row g-2 mb-2">
                 <div className="col-6 col-md-4">
@@ -288,7 +304,9 @@ function Detalles({ equipo, recargar }) {
                 </button>
               </div>
             </form>
-          ) : (
+          )}
+
+          {!mostrarFormulario && (
             <div className="d-flex justify-content-end">
               <button type="button" className="btn-op peligro" onClick={() => setMostrarFormulario(true)}>
                 Reportar Incidencia

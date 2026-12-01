@@ -5,13 +5,20 @@ export async function obtenerSalas() {
   return datos.salas;
 }
 
+// Nombre de la sala del PC, o "Sin sala" si no tiene
+function nombreSala(pc) {
+  if (pc.sala && pc.sala.nombre) return pc.sala.nombre;
+  return 'Sin sala';
+}
+
+// Lista de PCs con los campos que usan las pantallas
 export async function obtenerComputadores() {
   const datos = await api('/computadores');
   return datos.computadores.map((pc) => ({
     _id: pc._id,
     id: pc.codigo,
     nombre: pc.nombre,
-    sala: pc.sala?.nombre ?? 'Sin sala',
+    sala: nombreSala(pc),
     tipoPuesto: pc.tipoPuesto,
     estado: pc.estado,
     motivo: pc.motivo,
@@ -21,5 +28,9 @@ export async function obtenerComputadores() {
 
 export async function obtenerTarifas() {
   const datos = await api('/tarifas');
-  return Object.fromEntries(datos.tarifas.map((t) => [t.tipoPuesto, t.precioPorHora]));
+  const precios = {};
+  for (const tarifa of datos.tarifas) {
+    precios[tarifa.tipoPuesto] = tarifa.precioPorHora;
+  }
+  return precios;
 }

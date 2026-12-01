@@ -2,36 +2,28 @@ import { useEffect, useState } from 'react';
 import { api, guardarToken, borrarToken, obtenerToken, EVENTO_SESION_EXPIRADA } from '../api';
 import { AuthContext } from './authContexto';
 
+// Guarda quién tiene la sesión iniciada y lo comparte con toda la app
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(obtenerToken() !== null);
 
   useEffect(() => {
-    let activo = true;
+    if (!obtenerToken()) return;
 
-    async function restaurarSesion() {
-      if (!obtenerToken()) {
-        setCargando(false);
-        return;
-      }
-      try {
-        const datos = await api('/auth/perfil');
-        if (activo) setUsuario(datos.usuario);
-      } catch (error) {
-        if (error.estado === 401 || error.estado === 403 || error.estado === 404) borrarToken();
-      } finally {
-        if (activo) setCargando(false);
-      }
-    }
-
-    restaurarSesion();
-    return () => {
-      activo = false;
-    };
+    api('/auth/perfil')
+      .then((datos) => setUsuario(datos.usuario))
+      .catch((error) => {
+        if (error.estado === 401 || error.estado === 403 || error.estado === 404) {
+          borrarToken();
+        }
+      })
+      .finally(() => setCargando(false));
   }, []);
 
   useEffect(() => {
-    const alExpirar = () => setUsuario(null);
+    function alExpirar() {
+      setUsuario(null);
+    }
     window.addEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
     return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, alExpirar);
   }, []);
