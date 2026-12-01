@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -10,7 +10,7 @@ import Sesiones from './pages/Sesiones';
 import Incidencias from './pages/Incidencias';
 import Reservas from './pages/Reservas';
 import Registro from './pages/Registro';
-import Equipos from './pages/Equipos';
+import Administracion from './pages/Administracion';
 import Historial from './pages/Historial';
 import MiActividad from './pages/MiActividad';
 import ProtecionRutas from './components/ProtecionRutas';
@@ -102,7 +102,7 @@ function App() {
         {/* operador Y administrador */}
         <Route path="/panel" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
-             <Panel setPcActual={setPcActual} />
+            <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
 
@@ -126,11 +126,12 @@ function App() {
         } />
 
         {/* solo ADMINISTRADOR */}
-        <Route path="/equipos" element={
+        <Route path="/administracion" element={
           <ProtecionRutas rolesPermitidos={['administrador']}>
-            <Equipos recargar={recargarPuestos} />
+            <Administracion recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
+        <Route path="/equipos" element={<Navigate to="/administracion" replace />} />
         {/* solo CLIENTE */}
         <Route path="/mi-actividad" element={
           <ProtecionRutas rolesPermitidos={['cliente']}>

@@ -3,11 +3,11 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
 import { useAuth } from '../context/authContexto';
 
-// barra de navegación principal con control de roles y modal de acceso
 function Navbar() {
   const { usuario, iniciarSesion, cerrarSesion } = useAuth();
   const { pathname } = useLocation();
   const [mostrarLogin, setMostrarLogin] = useState(false);
+  // Se guarda la ruta en la que se abrió el menú: al navegar a otra, el menú queda cerrado solo
   const [menuAbiertoEn, setMenuAbiertoEn] = useState(null);
   const menuAbierto = menuAbiertoEn === pathname;
   const [email, setEmail] = useState('');
@@ -16,7 +16,7 @@ function Navbar() {
   const [ingresando, setIngresando] = useState(false);
 
   const cerrarMenu = () => setMenuAbiertoEn(null);
- // Flujo de autenticacion y cierre del modal de login
+
   const manejarIngreso = async (e) => {
     e.preventDefault();
 
@@ -28,12 +28,14 @@ function Navbar() {
       setEmail('');
       setPassword('');
     } catch (error) {
+      // Se muestra dentro del popup (ej: credenciales incorrectas o cuenta bloqueada)
       setErrorLogin(error.message);
     } finally {
       setIngresando(false);
     }
   };
 
+  // Mientras el popup de login está abierto, la tecla Escape lo cierra (sin importar dónde esté el foco)
   useEffect(() => {
     if (!mostrarLogin) return;
     const alPresionar = (e) => {
@@ -92,6 +94,12 @@ function Navbar() {
                 </>
               )}
 
+              {usuario && usuario.rol === 'cliente' && (
+                <NavLink to="/mi-actividad" className="nav-link" onClick={cerrarMenu}>
+                  Mi Actividad
+                </NavLink>
+              )}
+
               {/* Funciones de atención: operador y administrador */}
               {usuario && (usuario.rol === 'operador' || usuario.rol === 'administrador') && (
                 <>
@@ -106,18 +114,12 @@ function Navbar() {
                   </NavLink>
                 </>
               )}
-              {/* solo cliente */}
-              {usuario && usuario.rol === 'cliente' && (
-                <NavLink to="/mi-actividad" className="nav-link" onClick={cerrarMenu}>
-                  Mi Actividad
-                </NavLink>
-              )}
 
               {/* Solo administrador */}
               {usuario && usuario.rol === 'administrador' && (
                 <>
-                  <NavLink to="/equipos" className="nav-link" onClick={cerrarMenu}>
-                    Equipos
+                  <NavLink to="/administracion" className="nav-link" onClick={cerrarMenu}>
+                    Administración
                   </NavLink>
                   <NavLink to="/historial" className="nav-link" onClick={cerrarMenu}>
                     Historial

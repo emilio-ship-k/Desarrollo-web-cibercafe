@@ -4,6 +4,11 @@
   padding: 2rem 1rem;
 }
 
+/* Versión más ancha para páginas con tablas de muchas columnas (Historial) */
+.sesiones-container.contenedor-ancho {
+  max-width: 1200px;
+}
+
 .tarjeta-sesion {
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.175);

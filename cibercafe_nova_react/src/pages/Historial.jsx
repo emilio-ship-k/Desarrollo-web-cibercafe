@@ -20,7 +20,6 @@ function periodoRapido(tipo) {
     hace7.setDate(hoy.getDate() - 6);
     return { desde: aDia(hace7), hasta: aDia(hoy) };
   }
-  
   return { desde: aDia(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: aDia(hoy) };
 }
 
@@ -36,8 +35,9 @@ function Dato({ titulo, valor, detalle }) {
   );
 }
 
+// Historial y resumen: uso, ingresos simulados e incidencias por periodo,
 function Historial() {
-
+  // El periodo se aplica al resumen y al historial
   const [periodo, setPeriodo] = useState(() => periodoRapido('mes'));
   const [periodoAplicado, setPeriodoAplicado] = useState(periodo);
   const [errorPeriodo, setErrorPeriodo] = useState('');
@@ -126,7 +126,7 @@ function Historial() {
   };
 
   return (
-    <main className="sesiones-container">
+    <main className="sesiones-container contenedor-ancho">
       <div className="mb-4">
         <h2 className="fw-bold mb-1">Historial y Resumen</h2>
         <p className="text-secondary mb-0">Uso del local, ingresos simulados, incidencias y registro de cambios por periodo</p>
@@ -299,7 +299,7 @@ function Historial() {
               <table className="table tabla-base mb-0">
                 <thead>
                   <tr>
-                    <th>Fecha</th>
+                    <th className="text-nowrap">Fecha</th>
                     <th>Usuario</th>
                     <th>Entidad</th>
                     <th>Acción</th>
@@ -316,7 +316,7 @@ function Historial() {
                   )}
                   {datosHistorial.historial.map((h) => (
                     <tr key={h._id}>
-                      <td data-label="Fecha">{new Date(h.fecha).toLocaleString('es-CL', FECHA_HORA)}</td>
+                      <td data-label="Fecha" className="text-nowrap">{new Date(h.fecha).toLocaleString('es-CL', FECHA_HORA)}</td>
                       <td data-label="Usuario">
                         {h.usuario ? (
                           <>

@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/authContexto';
 
+// Recuadros del inicio. "roles" dice quién lo ve (igual que los links del navbar);
+// "visitante" es quien no ha iniciado sesión.
 const MODULOS = [
   {
     ruta: '/panel',
@@ -19,6 +21,7 @@ const MODULOS = [
     roles: ['visitante', 'operador', 'administrador'],
   },
   {
+    // Mismo destino, pero con el texto pensado para el cliente
     ruta: '/salas',
     titulo: 'Reserva tu Puesto',
     descripcion:
@@ -58,10 +61,10 @@ const MODULOS = [
     roles: ['operador', 'administrador'],
   },
   {
-    ruta: '/equipos',
-    titulo: 'Administración de Equipos',
-    descripcion: 'Crea, edita y da de baja los computadores del local.',
-    enlace: 'Administrar equipos',
+    ruta: '/administracion',
+    titulo: 'Administración',
+    descripcion: 'Gestiona equipos, salas, tarifas por tipo de puesto y las cuentas de operadores y administradores.',
+    enlace: 'Ir a administración',
     roles: ['administrador'],
   },
   {
