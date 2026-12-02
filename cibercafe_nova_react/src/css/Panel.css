@@ -78,6 +78,11 @@ body {
     margin: 0 30px 40px 30px;
 }
 
+/* Sin esto, una tabla ancha estira su columna y la tarjeta se sale de la pantalla en celular*/
+.centro > * {
+    min-width: 0;
+}
+
 /* Paneles blancos (Tablas e Incidencias) */
 .panel {
     background-color: white;
@@ -190,6 +195,60 @@ th {
 
     .resum {
         flex: 1 1 140px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .panel {
+        padding: 16px;
+    }
+
+    .panel .d-flex {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .panel table thead {
+        display: none;
+    }
+
+    .panel table,
+    .panel table tbody,
+    .panel table tr,
+    .panel table td {
+        display: block;
+        width: 100%;
+    }
+
+    .panel table tr {
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        padding: 4px 0;
+    }
+
+    /* El contenido va a la derecha y el nombre de la columna flota a la izquierda */
+    .panel table td {
+        border-bottom: none;
+        padding: 6px 12px;
+        text-align: right;
+    }
+
+    .panel table td::before {
+        content: attr(data-label);
+        float: left;
+        margin-right: 12px;
+        font-weight: bold;
+        color: gray;
+    }
+
+    /* La fila de "No hay sesiones / reservas" no lleva etiqueta */
+    .panel table td[colspan] {
+        text-align: center;
+    }
+
+    .panel table td[colspan]::before {
+        content: none;
     }
 }
 
