@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import TablaSesiones from '../components/TablaSesiones';
 import TablaReservasEspera from '../components/TablaReservasEspera';
-import { obtenerClientes, obtenerReservas } from '../servicios/reservas';
+import { avisarCambioDeReservas, confirmarLlegada, obtenerClientes, obtenerReservas } from '../servicios/reservas';
 import {
   extenderSesion,
   finalizarSesion,
@@ -38,6 +38,7 @@ function filaDeEspera(reserva) {
     cliente: nombreDe(reserva.cliente, '-'),
     horario: `${dia} ${desde} - ${hasta} hrs`,
     estado: 'Confirmada',
+    reserva, // la reserva completa, para el botón "Confirmar llegada"
   };
 }
 
@@ -49,8 +50,10 @@ function Sesiones({ listaPcs = [], recargar }) {
   const [clientes, setClientes] = useState([]);
   const [cargandoListas, setCargandoListas] = useState(true);
   const [errorListas, setErrorListas] = useState('');
-  const [recarga, setRecarga] = useState(0);
+  const [recarga, setRecarga] = useState(0); // al sumarle 1 se vuelven a pedir las listas
 
+  // Hora actual: se actualiza cada 30 segundos para que el tiempo y el monto de cada sesión avancen
+  // () => Date.now() hace que la hora se tome una sola vez, al abrir la página
   const [ahora, setAhora] = useState(() => Date.now());
 
   // Formulario para iniciar una sesión
@@ -62,11 +65,13 @@ function Sesiones({ listaPcs = [], recargar }) {
   // Mensajes y acciones en curso
   const [errorValidacion, setErrorValidacion] = useState('');
   const [mensajeAlerta, setMensajeAlerta] = useState('');
-  const [cobroPendiente, setCobroPendiente] = useState(null);
-  const [trabajandoId, setTrabajandoId] = useState(null);
+  const [cobroPendiente, setCobroPendiente] = useState(null); // sesión que se está cobrando
+  const [trabajandoId, setTrabajandoId] = useState(null); // sesión que se está extendiendo
 
+  // Solo se puede iniciar una sesión en un PC Disponible o con una reserva ahora mismo
   const pcsParaSesion = listaPcs.filter((pc) => pc.estado === 'Disponible' || pc.estado === 'Reservado');
 
+  // Reloj: cada 30 segundos actualiza "ahora"; al salir de la página se detiene
   useEffect(() => {
     const intervalo = setInterval(() => setAhora(Date.now()), 30000);
     return () => clearInterval(intervalo);
@@ -79,6 +84,7 @@ function Sesiones({ listaPcs = [], recargar }) {
       .catch((error) => setErrorValidacion(error.message));
   }, []);
 
+  // Sesiones activas y próximas reservas (Promise.all pide las dos a la vez y espera ambas)
   useEffect(() => {
     Promise.all([
       obtenerSesiones({ estado: 'activa' }),
@@ -86,9 +92,12 @@ function Sesiones({ listaPcs = [], recargar }) {
     ])
       .then(([activas, reservas]) => {
         setSesiones(activas);
-        setProximasReservas(reservas.slice(0, 10).map(filaDeEspera));
+        // Las que ya están en uso (el cliente llegó) aparecen arriba, en "Sesiones en curso"
+        const enEspera = reservas.filter((r) => !r.enUso);
+        setProximasReservas(enEspera.slice(0, 10).map(filaDeEspera)); // solo las 10 más próximas
         setErrorListas('');
       })
+      // El error de carga va junto a las listas, no en el formulario
       .catch((error) => setErrorListas(error.message))
       .finally(() => setCargandoListas(false));
   }, [recarga]);
@@ -97,6 +106,7 @@ function Sesiones({ listaPcs = [], recargar }) {
     setRecarga(recarga + 1);
   }
 
+  // Vuelve a cargar esta página y también el mapa de PCs (su estado cambió)
   function refrescar() {
     volverACargar();
     if (recargar) recargar();
@@ -128,10 +138,28 @@ function Sesiones({ listaPcs = [], recargar }) {
       setMinutos(60);
       refrescar();
     } catch (error) {
+      // Ej: 409 si el PC choca con una reserva; se recarga por si cambió algo
       setErrorValidacion(error.message);
       refrescar();
     } finally {
       setEnviando(false);
+    }
+  }
+
+  // "Confirmar llegada" en las reservas en espera: empieza la sesión hasta el fin de la reserva
+  async function confirmarReserva(reserva) {
+    setMensajeAlerta('');
+    setErrorValidacion('');
+    setTrabajandoId(reserva._id);
+    try {
+      await confirmarLlegada(reserva._id);
+      setMensajeAlerta(`Llegada de ${nombreDe(reserva.cliente, 'el cliente')} confirmada. Su sesión comenzó.`);
+      avisarCambioDeReservas(); // el mapa de PCs se actualiza (el PC pasa a "En uso")
+    } catch (error) {
+      setErrorValidacion(error.message);
+    } finally {
+      setTrabajandoId(null);
+      volverACargar();
     }
   }
 
@@ -178,6 +206,7 @@ function Sesiones({ listaPcs = [], recargar }) {
     }
   }
 
+  // Minutos que se muestran en el recibo (estimado; el monto final lo calcula el servidor)
   let minutosCobro = 0;
   if (cobroPendiente) minutosCobro = minutosUsados(cobroPendiente.inicio, ahora);
 
@@ -292,7 +321,7 @@ function Sesiones({ listaPcs = [], recargar }) {
             trabajandoId={trabajandoId}
           />
 
-          <TablaReservasEspera reservas={proximasReservas} />
+          <TablaReservasEspera reservas={proximasReservas} onConfirmar={confirmarReserva} trabajandoId={trabajandoId} />
         </>
       )}
     </main>

@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import TablaReservas from '../components/TablaReservas';
-import { cancelarReserva, obtenerReservas } from '../servicios/reservas';
+import {
+  EVENTO_RESERVAS_CAMBIARON,
+  avisarCambioDeReservas,
+  cancelarReserva,
+  confirmarLlegada,
+  horaCorta,
+  obtenerReservas,
+} from '../servicios/reservas';
 import { formatearDuracion, formatearPesos, obtenerSesiones } from '../servicios/sesiones';
 import '../css/Sesiones.css';
 
@@ -14,7 +21,7 @@ const PESTANAS = [
 
 const SIN_MENSAJE = { tipo: '', texto: '' };
 
-// Nombre del puesto de una sesión: su nombre, si no su código
+// Nombre del puesto de una sesión: su nombre, si no su código, si no "-"
 function nombrePuesto(sesion) {
   if (!sesion.computador) return '-';
   if (sesion.computador.nombre) return sesion.computador.nombre;
@@ -79,18 +86,20 @@ function TablaMisSesiones({ sesiones }) {
 }
 
 // Mi actividad (solo cliente): sus reservas y sesiones, separadas en pestañas.
+// El backend ya devuelve al cliente solo lo suyo, aunque intente pedir lo de otro.
 function MiActividad() {
   const [pestana, setPestana] = useState('proximas');
   const [reservas, setReservas] = useState([]);
   const [sesiones, setSesiones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [recarga, setRecarga] = useState(0); 
+  const [recarga, setRecarga] = useState(0); // al sumarle 1 se vuelven a pedir las listas
 
   const [cancelandoId, setCancelandoId] = useState(null);
+  const [confirmandoLlegadaId, setConfirmandoLlegadaId] = useState(null);
   const [mensaje, setMensaje] = useState(SIN_MENSAJE);
 
-  // Pide reservas y sesiones a la vez
+  // Pide reservas y sesiones a la vez (Promise.all espera a que lleguen las dos)
   useEffect(() => {
     Promise.all([obtenerReservas({ orden: 'asc' }), obtenerSesiones()])
       .then(([listaReservas, listaSesiones]) => {
@@ -102,7 +111,14 @@ function MiActividad() {
       .finally(() => setCargando(false));
   }, [recarga]);
 
-  // Próximas: confirmadas. El resto es historial.
+  // Si se confirma una llegada desde otra parte (ej: el aviso de arriba), se vuelve a pedir la lista
+  useEffect(() => {
+    const recargarLista = () => setRecarga((n) => n + 1);
+    window.addEventListener(EVENTO_RESERVAS_CAMBIARON, recargarLista);
+    return () => window.removeEventListener(EVENTO_RESERVAS_CAMBIARON, recargarLista);
+  }, []);
+
+  // Próximas: confirmadas (ya vienen ordenadas, la más cercana primero). El resto es historial.
   const proximas = reservas.filter((r) => r.estado === 'confirmada');
   const anteriores = reservas.filter((r) => r.estado !== 'confirmada');
   const cantidades = { proximas: proximas.length, historial: anteriores.length, sesiones: sesiones.length };
@@ -117,7 +133,23 @@ function MiActividad() {
       setMensaje({ tipo: 'error', texto: err.message });
     } finally {
       setCancelandoId(null);
+      setRecarga(recarga + 1); // la lista se recarga igual, haya funcionado o no
+    }
+  }
+
+  // Confirmar la llegada: empieza la sesión y el PC pasa a "En uso"
+  async function confirmar(reserva) {
+    setMensaje(SIN_MENSAJE);
+    setConfirmandoLlegadaId(reserva._id);
+    try {
+      const resultado = await confirmarLlegada(reserva._id);
+      setMensaje({ tipo: 'exito', texto: `Llegada confirmada. Tu sesión ya comenzó y termina a las ${horaCorta(resultado.sesion.finPrevisto)}.` });
+      avisarCambioDeReservas(); // el aviso de arriba y el mapa de PCs se actualizan
+    } catch (err) {
+      setMensaje({ tipo: 'error', texto: err.message });
       setRecarga(recarga + 1);
+    } finally {
+      setConfirmandoLlegadaId(null);
     }
   }
 
@@ -126,7 +158,7 @@ function MiActividad() {
     setRecarga(recarga + 1);
   }
 
-  // Navegación de pestañas con las flechas del teclado
+  // Navegación de pestañas con las flechas del teclado (al llegar al final vuelve al inicio)
   function moverConTeclado(e, indice) {
     let siguiente;
     if (e.key === 'ArrowRight') {
@@ -136,7 +168,7 @@ function MiActividad() {
       siguiente = indice - 1;
       if (siguiente < 0) siguiente = PESTANAS.length - 1;
     } else {
-      return;
+      return; // otras teclas no hacen nada
     }
 
     const id = PESTANAS[siguiente].id;
@@ -153,7 +185,7 @@ function MiActividad() {
     rolMensaje = 'status';
   }
 
-  const listo = !cargando && !error;
+  const listo = !cargando && !error; // las listas llegaron bien
 
   // Qué muestra la tabla de reservas según la pestaña abierta
   let tablaReservas = {
@@ -233,6 +265,8 @@ function MiActividad() {
             esPersonal={false}
             onCancelar={cancelar}
             cancelandoId={cancelandoId}
+            onConfirmar={confirmar}
+            confirmandoLlegadaId={confirmandoLlegadaId}
             titulo={tablaReservas.titulo}
             mensajeVacio={tablaReservas.mensajeVacio}
           />

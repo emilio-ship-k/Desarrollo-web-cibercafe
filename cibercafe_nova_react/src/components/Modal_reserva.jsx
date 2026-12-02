@@ -1,9 +1,17 @@
 import { useState } from 'react';
-import { horarioInicial, horarioYaPaso } from '../servicios/reservas';
+import { horaCorta, horarioInicial, horarioYaPaso } from '../servicios/reservas';
 import '../Css_componentes/Modal_reserva.css';
 
+// Ventana para reservar un PC desde el mapa de Salas.
+// "clientes" solo llega si reserva un operador o administrador (debe elegir para quién es).
+// "funcionConfirmar" la entrega Salas: crea la reserva; si falla, el error se muestra aquí.
 function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
-  const inicial = horarioInicial();
+  // Se propone desde la próxima media hora, por una hora. Si el PC está ocupado o reservado ahora,
+  // se propone desde la hora en que queda libre.
+  const inicial = horarioInicial(pc.ocupadoHasta);
+  // Hora en que se abrió el modal (React pide leer la hora una sola vez, no en cada dibujo)
+  const [abiertoEn] = useState(() => Date.now());
+  const sigueOcupado = Boolean(pc.ocupadoHasta) && new Date(pc.ocupadoHasta).getTime() > abiertoEn;
   const [fecha, setFecha] = useState(inicial.fecha);
   const [horaInicio, setHoraInicio] = useState(inicial.horaInicio);
   const [horaFin, setHoraFin] = useState(inicial.horaFin);
@@ -14,6 +22,8 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
   async function manejarEnvio(e) {
     e.preventDefault();
     setErrorModal('');
+
+    // 1. Validar antes de enviar
 
     if (!fecha || !horaInicio || !horaFin) {
       setErrorModal('Completa la fecha y el horario de la reserva.');
@@ -32,6 +42,7 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
       return;
     }
 
+    // 2. Enviar (Salas cierra el modal si todo sale bien)
     setEnviando(true);
     try {
       await funcionConfirmar(pc, fecha, horaInicio, horaFin, clienteId);
@@ -46,6 +57,13 @@ function Modal_Reserva({ pc, clientes, funcionCerrar, funcionConfirmar }) {
     <div className="fondo-modal-oscuro">
       <div className="ventana-emergente-reserva">
         <h3>Reservar {pc.id}</h3>
+
+        {/* PC ocupado ahora: se avisa hasta qué hora (no se puede reservar antes de eso) */}
+        {sigueOcupado && (
+          <div className="alert alert-info py-1 px-2 small mb-2" role="status">
+            Ocupado hasta las {horaCorta(pc.ocupadoHasta)}. Elige un horario desde esa hora.
+          </div>
+        )}
 
         {errorModal && (
           <div className="alert alert-danger py-1 px-2 small mb-2 fw-semibold">

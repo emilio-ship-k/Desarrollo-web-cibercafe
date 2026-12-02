@@ -7,6 +7,8 @@ const LIMITE = 20;
 const FECHA_HORA = { dateStyle: 'short', timeStyle: 'short' };
 const TIPOS = { general: 'General', gaming: 'Gaming', grupos: 'Grupos' };
 
+// "AAAA-MM-DD" de una fecha, en la hora local del navegador.
+// toISOString() siempre usa hora UTC, por eso primero se corre la fecha según la zona horaria.
 function aDia(fecha) {
   const d = new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 10);
@@ -21,6 +23,7 @@ function periodoRapido(tipo) {
     hace7.setDate(hoy.getDate() - 6);
     return { desde: aDia(hace7), hasta: aDia(hoy) };
   }
+  // mes actual
   return { desde: aDia(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), hasta: aDia(hoy) };
 }
 
@@ -50,6 +53,7 @@ function Dato({ titulo, valor, detalle }) {
 }
 
 // Historial y resumen (solo administrador): uso, ingresos simulados e incidencias por periodo,
+// y la bitácora de cambios con quién hizo qué y cuándo.
 function Historial() {
   // El periodo se aplica al resumen y al historial
   const [periodo, setPeriodo] = useState(() => periodoRapido('mes'));
@@ -67,7 +71,7 @@ function Historial() {
   const [cargandoHistorial, setCargandoHistorial] = useState(true);
   const [errorHistorial, setErrorHistorial] = useState('');
 
-  const [recarga, setRecarga] = useState(0);
+  const [recarga, setRecarga] = useState(0); // al sumarle 1 se vuelve a pedir todo
 
   // Resumen: se pide de nuevo cada vez que cambia el periodo aplicado
   useEffect(() => {
@@ -339,7 +343,8 @@ function Historial() {
                             <span className="small text-secondary d-block">{h.usuario.rol}</span>
                           </>
                         )}
-                        {!h.usuario && <span className="text-muted">Usuario eliminado</span>}
+                        {!h.usuario && h.accion === 'cancelar_automatica' && <span className="text-muted">Sistema (automático)</span>}
+                        {!h.usuario && h.accion !== 'cancelar_automatica' && <span className="text-muted">Usuario eliminado</span>}
                       </td>
                       <td data-label="Entidad">{textoEntidad(h.entidad)}</td>
                       <td data-label="Acción">{textoAccion(h.accion)}</td>

@@ -23,11 +23,13 @@ export async function obtenerComputadores() {
     estado: pc.estado,
     motivo: pc.motivo,
     hardware: pc.hardware || 'Sin información detallada',
+    ocupadoHasta: pc.ocupadoHasta || null, // hasta qué hora está en uso o reservado
   }));
 }
 
 export async function obtenerTarifas() {
   const datos = await api('/tarifas');
+  // Devuelve un objeto { tipoPuesto: precioPorHora }, ej: { general: 2500, gaming: 3500 }
   const precios = {};
   for (const tarifa of datos.tarifas) {
     precios[tarifa.tipoPuesto] = tarifa.precioPorHora;

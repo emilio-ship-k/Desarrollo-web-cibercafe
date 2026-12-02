@@ -10,6 +10,9 @@ import {
   obtenerClientes,
   crearReserva,
   cancelarReserva,
+  confirmarLlegada,
+  avisarCambioDeReservas,
+  horaCorta,
   horarioYaPaso,
 } from '../servicios/reservas';
 import '../css/Sesiones.css';
@@ -25,14 +28,15 @@ function Reservas() {
   const [reservas, setReservas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorLista, setErrorLista] = useState('');
-  const [recarga, setRecarga] = useState(0);
+  const [recarga, setRecarga] = useState(0); // al sumarle 1 se vuelven a pedir los datos
   const [cancelandoId, setCancelandoId] = useState(null);
+  const [confirmandoLlegadaId, setConfirmandoLlegadaId] = useState(null);
 
   const [clientes, setClientes] = useState([]);
-  const [disponibles, setDisponibles] = useState([]);
+  const [disponibles, setDisponibles] = useState([]); // PCs libres en el horario elegido
 
   // Formulario
-  const inicial = horarioInicial();
+  const inicial = horarioInicial(); // hoy, desde la próxima media hora, por una hora
   const [clienteId, setClienteId] = useState('');
   const [computadorId, setComputadorId] = useState('');
   const [fecha, setFecha] = useState(inicial.fecha);
@@ -66,7 +70,7 @@ function Reservas() {
       .catch((error) => setErrorValidacion(error.message));
   }, [esPersonal]);
 
-  // PCs libres, se vuelven a pedir cada vez que cambia el horario
+  // PCs libres: se vuelven a pedir cada vez que cambia el horario
   useEffect(() => {
     if (!horarioValido) return;
     obtenerDisponibles(aFechaIso(fecha, horaInicio), aFechaIso(fecha, horaFin))
@@ -86,6 +90,7 @@ function Reservas() {
     setRecarga(recarga + 1);
   }
 
+  // Con un horario inválido no se ofrece ningún PC
   let pcsLibres = [];
   if (horarioValido) pcsLibres = disponibles;
 
@@ -93,7 +98,7 @@ function Reservas() {
     e.preventDefault();
     setMensajeExito('');
 
-    // Validar antes de enviar
+    // 1. Validar antes de enviar
     if (esPersonal && !clienteId) {
       setErrorValidacion('Selecciona el cliente para quien es la reserva.');
       return;
@@ -111,7 +116,7 @@ function Reservas() {
       return;
     }
 
-    // Enviar al servidor
+    // 2. Enviar al servidor
     let cliente;
     if (esPersonal) cliente = clienteId;
 
@@ -132,6 +137,7 @@ function Reservas() {
       setComputadorId('');
       volverACargar();
     } catch (error) {
+      // Ej: 409 si otro la tomó justo antes; se recargan los PCs libres
       setErrorValidacion(error.message);
       volverACargar();
     } finally {
@@ -152,6 +158,25 @@ function Reservas() {
       setErrorValidacion(error.message);
     } finally {
       setCancelandoId(null);
+      volverACargar();
+    }
+  }
+
+  // El operador o administrador confirma la llegada por el cliente (ej: cliente sin cuenta web)
+  async function confirmar(reserva) {
+    setMensajeExito('');
+    setErrorValidacion('');
+    setConfirmandoLlegadaId(reserva._id);
+    try {
+      const resultado = await confirmarLlegada(reserva._id);
+      let nombreCliente = 'cliente';
+      if (reserva.cliente) nombreCliente = reserva.cliente.nombre;
+      setMensajeExito(`Llegada de ${nombreCliente} confirmada. La sesión comenzó y termina a las ${horaCorta(resultado.sesion.finPrevisto)}.`);
+      avisarCambioDeReservas(); // el mapa de PCs se actualiza (el PC pasa a "En uso")
+    } catch (error) {
+      setErrorValidacion(error.message);
+    } finally {
+      setConfirmandoLlegadaId(null);
       volverACargar();
     }
   }
@@ -286,6 +311,8 @@ function Reservas() {
           esPersonal={esPersonal}
           onCancelar={cancelar}
           cancelandoId={cancelandoId}
+          onConfirmar={confirmar}
+          confirmandoLlegadaId={confirmandoLlegadaId}
         />
       )}
     </main>

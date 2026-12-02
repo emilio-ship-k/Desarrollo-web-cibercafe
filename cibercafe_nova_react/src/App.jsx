@@ -14,8 +14,10 @@ import Administracion from './pages/Administracion';
 import Historial from './pages/Historial';
 import MiActividad from './pages/MiActividad';
 import ProtecionRutas from './components/ProtecionRutas';
+import AvisoConfirmacion from './components/AvisoConfirmacion';
 import { useAuth } from './context/authContexto';
 import { obtenerSalas, obtenerComputadores, obtenerTarifas } from './servicios/puestos';
+import { EVENTO_RESERVAS_CAMBIARON } from './servicios/reservas';
 
 // Texto del precio de un PC según su tipo de puesto (ej: "$2.500 / hora")
 function textoTarifa(precios, tipoPuesto) {
@@ -48,6 +50,13 @@ function App() {
       .finally(() => setCargandoPuestos(false));
   }, [recarga]);
 
+  // Cuando alguien confirma una llegada, el PC pasa a "En uso": se vuelve a pedir el mapa
+  useEffect(() => {
+    const recargarMapa = () => setRecarga((n) => n + 1);
+    window.addEventListener(EVENTO_RESERVAS_CAMBIARON, recargarMapa);
+    return () => window.removeEventListener(EVENTO_RESERVAS_CAMBIARON, recargarMapa);
+  }, []);
+
   // Las demás páginas llaman a esta función después de un cambio (crear PC, finalizar sesión, etc.)
   function recargarPuestos() {
     setCargandoPuestos(true);
@@ -78,6 +87,9 @@ function App() {
     <BrowserRouter>
       <Navbar />
 
+      {/* Al cliente se le pide confirmar su llegada cuando su reserva está por empezar */}
+      {usuario && usuario.rol === 'cliente' && <AvisoConfirmacion />}
+
       <Routes>
         {/* Ruta publicas*/}
         <Route path="/" element={<Home />} />
@@ -103,7 +115,7 @@ function App() {
         {/* operador Y administrador */}
         <Route path="/panel" element={
           <ProtecionRutas rolesPermitidos={['operador', 'administrador']}>
-            <Panel setPcActual={setPcActual} />
+             <Panel setPcActual={setPcActual} />
           </ProtecionRutas>
         } />
 
@@ -132,6 +144,7 @@ function App() {
             <Administracion recargar={recargarPuestos} />
           </ProtecionRutas>
         } />
+        {/* La antigua página de equipos ahora es una pestaña de Administración */}
         <Route path="/equipos" element={<Navigate to="/administracion" replace />} />
         {/* solo CLIENTE */}
         <Route path="/mi-actividad" element={

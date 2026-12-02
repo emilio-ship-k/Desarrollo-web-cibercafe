@@ -5,9 +5,12 @@ import Sesion from '../models/Sesion.js';
 import Computador, { TIPOS_PUESTO, FILTRO_VIGENTES } from '../models/Computador.js';
 import { buscarReservaEnConflicto, buscarSesionesEnConflicto } from '../utils/disponibilidad.js';
 import { registrarHistorial } from '../utils/historial.js';
+import { abrirSesion } from '../utils/sesiones.js';
+import { aperturaParaConfirmar, limiteParaConfirmar, horaChile } from '../utils/confirmaciones.js';
 
+// 'vencida' no se guarda en la base: se calcula al consultar (ver marcarVencidas)
 const ESTADOS_RESERVA = ['confirmada', 'cancelada', 'completada', 'vencida'];
-const TOLERANCIA_MIN = 5;
+const TOLERANCIA_MIN = 5; // minutos de margen para reservas que empiezan "ahora"
 const ZONA_HORARIA = 'America/Santiago';
 
 // Convierte un texto en fecha; devuelve null si no es válido
@@ -17,7 +20,7 @@ function parsearFecha(valor) {
     return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
-// Fecha legible para los mensajes
+// Fecha legible para los mensajes (ej: "28-11-26, 15:03")
 function formatear(fecha) {
     return fecha.toLocaleString('es-CL', { timeZone: ZONA_HORARIA, dateStyle: 'short', timeStyle: 'short' });
 }
@@ -27,6 +30,8 @@ function obtenerClienteDeUsuario(usuarioId) {
     return Cliente.findOne({ usuario: usuarioId });
 }
 
+// Una reserva queda "vencida" cuando estaba confirmada, su hora de fin ya pasó
+// y no hay una sesión en curso que haya salido de ella (el cliente no la usó).
 // Igual que el estado "Reservado" de los PCs, no se guarda: se calcula cada vez.
 async function marcarVencidas(reservas) {
     const ahora = new Date();
@@ -42,10 +47,13 @@ async function marcarVencidas(reservas) {
         if (reserva.estado === 'confirmada' && yaTermino && !seEstaUsando) {
             reserva.estado = 'vencida';
         }
+        // enUso = el cliente ya llegó y su sesión está en curso (el frontend ya no pide confirmar)
+        reserva.enUso = seEstaUsando;
         return reserva;
     });
 }
 
+// GET /api/reservas/disponibilidad
 // Lista los PCs que se pueden reservar en ese horario (cualquier usuario con sesión).
 export async function consultarDisponibilidad(req, res) {
     try {
@@ -60,6 +68,7 @@ export async function consultarDisponibilidad(req, res) {
             return res.status(400).json({ mensaje: 'El fin debe ser posterior al inicio' });
         }
 
+        // Los PCs fuera de servicio o dados de baja no se pueden reservar
         const filtro = { ...FILTRO_VIGENTES, estado: { $ne: 'Fuera_de_servicio' } };
         if (sala) {
             if (!mongoose.isValidObjectId(sala)) {
@@ -77,6 +86,7 @@ export async function consultarDisponibilidad(req, res) {
         const candidatos = await Computador.find(filtro).populate('sala', 'nombre').sort({ codigo: 1 });
         const idsCandidatos = candidatos.map((c) => c._id);
 
+        // PCs ocupados: con una reserva confirmada que se cruza con ese horario...
         const reservasQueChocan = await Reserva.find({
             computador: { $in: idsCandidatos },
             estado: 'confirmada',
@@ -85,6 +95,7 @@ export async function consultarDisponibilidad(req, res) {
         }).select('computador');
         const ocupados = reservasQueChocan.map((r) => r.computador.toString());
 
+        // ...o con una sesión en curso que se cruza con ese horario
         const sesionesQueChocan = await buscarSesionesEnConflicto(idsCandidatos, inicio, fin);
         for (const choque of sesionesQueChocan) {
             ocupados.push(choque.sesion.computador.toString());
@@ -98,6 +109,7 @@ export async function consultarDisponibilidad(req, res) {
     }
 }
 
+// POST /api/reservas
 // Cliente: reserva para sí mismo. Operador y administrador: indican el cliente en "cliente".
 export async function crearReserva(req, res) {
     try {
@@ -105,7 +117,7 @@ export async function crearReserva(req, res) {
         const inicio = parsearFecha(req.body.inicio);
         const fin = parsearFecha(req.body.fin);
 
-        // Validar los datos
+        // 1. Validar los datos
         if (!computadorId || !inicio || !fin) {
             return res.status(400).json({ mensaje: 'El computador, el inicio y el fin son obligatorios' });
         }
@@ -120,7 +132,7 @@ export async function crearReserva(req, res) {
             return res.status(400).json({ mensaje: 'No se puede reservar en un horario que ya pasó' });
         }
 
-        // Saber para qué cliente es la reserva
+        // 2. Saber para qué cliente es la reserva
         let clienteId;
         if (req.usuario.rol === 'cliente') {
             // El cliente solo puede reservar para sí mismo; si envía otro cliente, se ignora
@@ -141,7 +153,7 @@ export async function crearReserva(req, res) {
             clienteId = cliente;
         }
 
-        // Revisar que el PC se pueda reservar
+        // 3. Revisar que el PC se pueda reservar
         const computador = await Computador.findById(computadorId);
         if (!computador) {
             return res.status(404).json({ mensaje: 'Computador no encontrado' });
@@ -153,7 +165,7 @@ export async function crearReserva(req, res) {
             return res.status(409).json({ mensaje: `El computador ${computador.codigo} está fuera de servicio y no puede reservarse` });
         }
 
-        // Revisar que no choque con otra reserva ni con una sesión en curso
+        // 4. Revisar que no choque con otra reserva ni con una sesión en curso
         const conflicto = await buscarReservaEnConflicto(computador._id, inicio, fin);
         if (conflicto) {
             return res.status(409).json({
@@ -167,7 +179,7 @@ export async function crearReserva(req, res) {
             });
         }
 
-        // Crear la reserva y dejarla en el historial
+        // 5. Crear la reserva y dejarla en el historial
         const reserva = await Reserva.create({
             cliente: clienteId,
             computador: computador._id,
@@ -191,7 +203,9 @@ export async function crearReserva(req, res) {
     }
 }
 
+// GET /api/reservas
 // El cliente ve solo las suyas; operador y administrador ven todas.
+// Filtros opcionales: estado, computador, cliente, desde, hasta, orden ('asc' o 'desc').
 export async function listarReservas(req, res) {
     try {
         const { estado, computador, cliente, desde, hasta, orden } = req.query;
@@ -234,10 +248,10 @@ export async function listarReservas(req, res) {
         if (desde) {
             const fechaDesde = parsearFecha(desde);
             if (!fechaDesde) return res.status(400).json({ mensaje: 'La fecha "desde" no es válida' });
-            condicionFin.$gt = fechaDesde;
+            condicionFin.$gt = fechaDesde; // reservas que terminan después de "desde"
         }
         if (estado === 'vencida') {
-            condicionFin.$lte = new Date();
+            condicionFin.$lte = new Date(); // las vencidas solo pueden estar entre las que ya terminaron
         }
         if (desde || estado === 'vencida') {
             filtro.fin = condicionFin;
@@ -246,10 +260,10 @@ export async function listarReservas(req, res) {
         if (hasta) {
             const fechaHasta = parsearFecha(hasta);
             if (!fechaHasta) return res.status(400).json({ mensaje: 'La fecha "hasta" no es válida' });
-            filtro.inicio = { $lt: fechaHasta };
+            filtro.inicio = { $lt: fechaHasta }; // reservas que empiezan antes de "hasta"
         }
 
-        let ordenInicio = -1;
+        let ordenInicio = -1; // por defecto, de la más nueva a la más antigua
         if (orden === 'asc') ordenInicio = 1;
 
         const encontradas = await Reserva.find(filtro)
@@ -271,6 +285,7 @@ export async function listarReservas(req, res) {
     }
 }
 
+// PUT /api/reservas/:id/cancelar
 // El cliente cancela las suyas mientras no hayan comenzado; operador y administrador, mientras no hayan terminado.
 export async function cancelarReserva(req, res) {
     try {
@@ -320,5 +335,109 @@ export async function cancelarReserva(req, res) {
     } catch (error) {
         console.error('Error al cancelar reserva:', error.message);
         res.status(500).json({ mensaje: 'No se pudo cancelar la reserva' });
+    }
+}
+
+// PUT /api/reservas/:id/confirmar
+// El cliente confirma que llegó (o el operador / administrador lo hace por él).
+// Se puede desde 5 minutos antes hasta 5 minutos después del inicio. Al confirmar empieza
+// la sesión de uso hasta el fin de la reserva y el PC pasa a "En_uso".
+// Si nadie confirma a tiempo, la reserva se cancela sola (ver utils/confirmaciones.js).
+export async function confirmarLlegada(req, res) {
+    try {
+        const { id } = req.params;
+        if (!mongoose.isValidObjectId(id)) {
+            return res.status(400).json({ mensaje: 'El identificador de la reserva no es válido' });
+        }
+
+        const reserva = await Reserva.findById(id);
+        if (!reserva) {
+            return res.status(404).json({ mensaje: 'Reserva no encontrada' });
+        }
+
+        // 1. El cliente solo puede confirmar sus propias reservas
+        if (req.usuario.rol === 'cliente') {
+            const propio = await obtenerClienteDeUsuario(req.usuario.id);
+            if (!propio || reserva.cliente.toString() !== propio._id.toString()) {
+                return res.status(403).json({ mensaje: 'Solo puedes confirmar tus propias reservas' });
+            }
+        }
+
+        // 2. La reserva debe seguir confirmada y sin sesión en curso
+        if (reserva.estado !== 'confirmada') {
+            return res.status(409).json({ mensaje: `La reserva ya está ${reserva.estado}` });
+        }
+        const sesionEnCurso = await Sesion.exists({ reserva: reserva._id, estado: 'activa' });
+        if (sesionEnCurso) {
+            return res.status(409).json({ mensaje: 'La llegada ya fue confirmada: la sesión está en curso' });
+        }
+
+        // 3. Revisar el horario: desde 5 minutos antes del inicio hasta el plazo para confirmar
+        const ahora = new Date();
+        if (reserva.fin <= ahora) {
+            return res.status(409).json({ mensaje: 'La reserva ya terminó' });
+        }
+        const apertura = aperturaParaConfirmar(reserva);
+        if (ahora < apertura) {
+            return res.status(409).json({ mensaje: `Aún no puedes confirmar. Podrás hacerlo desde las ${horaChile(apertura)}` });
+        }
+        const limite = await limiteParaConfirmar(reserva);
+        if (ahora > limite) {
+            return res.status(409).json({ mensaje: `Ya pasó el plazo para confirmar la llegada (era hasta las ${horaChile(limite)})` });
+        }
+
+        // 4. Revisar que el PC se pueda usar
+        const computador = await Computador.findById(reserva.computador);
+        if (!computador || computador.activo === false) {
+            return res.status(409).json({ mensaje: 'El computador de esta reserva fue dado de baja. Habla con el operador' });
+        }
+        if (computador.estado === 'Fuera_de_servicio') {
+            return res.status(409).json({ mensaje: `El computador ${computador.codigo} está fuera de servicio. Habla con el operador` });
+        }
+        if (computador.estado === 'En_uso') {
+            return res.status(409).json({
+                mensaje: `El computador ${computador.codigo} sigue ocupado por la sesión anterior. Avisa al operador; tu reserva no se cancela mientras el equipo esté ocupado`,
+            });
+        }
+
+        // 5. Al confirmar antes del inicio, el PC no puede chocar con la reserva de otro cliente
+        const conflicto = await buscarReservaEnConflicto(computador._id, ahora, reserva.fin, reserva._id);
+        if (conflicto) {
+            return res.status(409).json({
+                mensaje: `El computador ${computador.codigo} tiene otra reserva hasta las ${horaChile(conflicto.fin)}. Confirma a partir de esa hora`,
+            });
+        }
+
+        const cliente = await Cliente.findById(reserva.cliente);
+        if (!cliente) {
+            return res.status(404).json({ mensaje: 'Cliente no encontrado' });
+        }
+
+        // 6. Empezar la sesión: dura hasta el fin de la reserva
+        const resultado = await abrirSesion({
+            computador,
+            cliente,
+            reservaId: reserva._id,
+            inicio: ahora,
+            finPrevisto: reserva.fin,
+            usuarioId: req.usuario.id,
+            detalle: `${computador.codigo}: ${cliente.nombre}, llegada confirmada (reserva hasta las ${horaChile(reserva.fin)})`,
+        });
+        if (!resultado.sesion) {
+            return res.status(resultado.status).json({ mensaje: resultado.mensaje });
+        }
+
+        await registrarHistorial({
+            entidad: 'Reserva',
+            entidadId: reserva._id,
+            accion: 'confirmar',
+            usuario: req.usuario.id,
+            detalle: `${computador.codigo}: llegada confirmada a las ${horaChile(ahora)}`,
+        });
+
+        res.json({ reserva, sesion: resultado.sesion });
+    } catch (error) {
+        console.error('Error al confirmar la llegada:', error.message);
+        res.status(500).json({ mensaje: 'No se pudo confirmar la llegada' });
     }
 }

@@ -7,6 +7,8 @@ const reservaSchema = new mongoose.Schema( {
     fin: { type: Date, required: true },
     estado: { type: String, enum: ['confirmada', 'cancelada', 'completada'], default: 'confirmada' },
     creadaPor: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', required: true },
+    // Por qué se canceló, cuando no lo hizo una persona (ej: "No confirmó su llegada a tiempo")
+    motivoCancelacion: { type: String, default: '' },
 },
     { timestamps: true }
 );

@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
+import { horaLimiteConfirmar, sePuedeConfirmar } from '../servicios/reservas';
 
-function TablaReservasEspera({ reservas }) {
+// Próximas reservas en la página de Sesiones. Cuando una está en su plazo (5 min antes a 5 min
+// después del inicio), el operador puede confirmar la llegada del cliente desde aquí.
+function TablaReservasEspera({ reservas, onConfirmar, trabajandoId }) {
   return (
     <div className="tarjeta-sesion">
       <div className="tarjeta-reserva-header">
@@ -33,7 +36,18 @@ function TablaReservasEspera({ reservas }) {
                 <td data-label="Cliente">{r.cliente}</td>
                 <td data-label="Bloque Horario">{r.horario}</td>
                 <td data-label="Estado" style={{ textAlign: 'right' }}>
-                  <span className="badge-reserva">{r.estado}</span>
+                  {!sePuedeConfirmar(r.reserva) && <span className="badge-reserva">{r.estado}</span>}
+                  {sePuedeConfirmar(r.reserva) && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-success fw-bold"
+                      title={`Se cancela si no se confirma antes de las ${horaLimiteConfirmar(r.reserva)}`}
+                      disabled={trabajandoId === r.id}
+                      onClick={() => onConfirmar(r.reserva)}
+                    >
+                      Confirmar llegada
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

@@ -5,8 +5,38 @@ import '../css/Sesiones.css';
 import Modal_Reserva from '../components/Modal_reserva';
 import TablaReservas from '../components/TablaReservas';
 import { useAuth } from '../context/authContexto';
-import { aFechaIso, cancelarReserva, crearReserva, obtenerClientes, obtenerReservas } from '../servicios/reservas';
+import {
+  EVENTO_RESERVAS_CAMBIARON,
+  aFechaIso,
+  avisarCambioDeReservas,
+  cancelarReserva,
+  confirmarLlegada,
+  crearReserva,
+  horaCorta,
+  obtenerClientes,
+  obtenerReservas,
+} from '../servicios/reservas';
 
+// Texto del aviso al hacer clic en un PC ocupado (rojo) o reservado ahora (amarillo).
+// Le dice al cliente hasta qué hora está tomado, para que sepa desde cuándo puede reservarlo.
+function textoOcupado(pc) {
+  let situacion = 'está ocupado';
+  if (pc.estado === 'Reservado') situacion = 'está reservado en este momento';
+
+  if (!pc.ocupadoHasta) return `El ${pc.id} (${pc.sala}) ${situacion}.`;
+
+  const hasta = horaCorta(pc.ocupadoHasta);
+  if (new Date(pc.ocupadoHasta).getTime() < Date.now()) {
+    // La sesión ya pasó su hora prevista y el operador aún no la cierra
+    return `El ${pc.id} (${pc.sala}) ${situacion}; debía desocuparse a las ${hasta}. Consulta al operador o reserva un horario posterior.`;
+  }
+  return `El ${pc.id} (${pc.sala}) ${situacion} hasta las ${hasta}. Puedes reservarlo desde esa hora.`;
+}
+
+// Mapa de salas y puestos (público).
+// - Visitante: solo mira.
+// - Cliente: reserva un puesto para sí y ve/cancela sus reservas abajo.
+// - Operador y administrador: reservan para un cliente y pueden abrir el detalle de cada PC.
 function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const { usuario } = useAuth();
   let rol = null;
@@ -14,15 +44,16 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
   const puedeVerDetalle = rol === 'operador' || rol === 'administrador';
   const esCliente = rol === 'cliente';
 
-  const [pcSeleccionado, setPcSeleccionado] = useState(null);
-  const [clientes, setClientes] = useState([]);
+  const [pcSeleccionado, setPcSeleccionado] = useState(null); // PC con el modal de reserva abierto
+  const [clientes, setClientes] = useState([]); // para que el operador elija a quién reservar
 
   // Reservas del cliente (se muestran abajo del mapa)
   const [misReservas, setMisReservas] = useState([]);
   const [cargandoMisReservas, setCargandoMisReservas] = useState(true);
   const [errorMisReservas, setErrorMisReservas] = useState('');
-  const [recargaReservas, setRecargaReservas] = useState(0);
+  const [recargaReservas, setRecargaReservas] = useState(0); // al sumarle 1 se vuelven a pedir
   const [cancelandoId, setCancelandoId] = useState(null);
+  const [confirmandoLlegadaId, setConfirmandoLlegadaId] = useState(null);
 
   // Mensajes
   const [aviso, setAviso] = useState('');
@@ -68,8 +99,32 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
       .finally(() => setCargandoMisReservas(false));
   }, [esCliente, recargaReservas]);
 
+  // Si se confirma una llegada desde otra parte (ej: el aviso de arriba), se vuelven a pedir las reservas
+  useEffect(() => {
+    const recargarLista = () => setRecargaReservas((n) => n + 1);
+    window.addEventListener(EVENTO_RESERVAS_CAMBIARON, recargarLista);
+    return () => window.removeEventListener(EVENTO_RESERVAS_CAMBIARON, recargarLista);
+  }, []);
+
   function volverACargarReservas() {
     setRecargaReservas(recargaReservas + 1);
+  }
+
+  // Confirmar la llegada: empieza la sesión y el PC pasa a "En uso" (rojo)
+  async function confirmarPropia(reserva) {
+    setMensajeExito('');
+    setAviso('');
+    setConfirmandoLlegadaId(reserva._id);
+    try {
+      const resultado = await confirmarLlegada(reserva._id);
+      setMensajeExito(`Llegada confirmada. Tu sesión ya comenzó y termina a las ${horaCorta(resultado.sesion.finPrevisto)}.`);
+      avisarCambioDeReservas(); // el mapa de PCs y el aviso de arriba se actualizan
+    } catch (err) {
+      setAviso(err.message);
+      volverACargarReservas();
+    } finally {
+      setConfirmandoLlegadaId(null);
+    }
   }
 
   async function cancelarPropia(reserva) {
@@ -87,21 +142,27 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
     }
   }
 
-  // Al hacer clic en un puesto se abre el modal de reserva (salvo que esté fuera de servicio)
+  // Al hacer clic en un puesto se abre el modal de reserva (salvo que esté fuera de servicio).
+  // Si está ocupado o reservado ahora, primero se avisa hasta qué hora, y el modal propone un horario desde esa hora.
   function manejarClickPuesto(pc) {
     setMensajeExito('');
     if (pc.estado === 'Fuera_de_servicio') {
       setAviso(`El ${pc.id} (${pc.sala}) se encuentra fuera de servicio por problemas técnicos.`);
       return;
     }
+
+    let avisoOcupado = '';
+    if (pc.estado === 'En_uso' || pc.estado === 'Reservado') avisoOcupado = textoOcupado(pc);
+
     if (!usuario) {
-      setAviso('Inicia sesión para reservar un puesto.');
+      setAviso(`${avisoOcupado} Inicia sesión para reservar un puesto.`.trim());
       return;
     }
-    setAviso('');
+    setAviso(avisoOcupado);
     setPcSeleccionado(pc);
   }
 
+  // La llama el modal al confirmar. Si falla, el error lo muestra el propio modal.
   async function guardarReserva(pc, fecha, horaInicio, horaFin, clienteId) {
     // El cliente reserva para sí mismo; solo el operador o el administrador indican el cliente
     let cliente;
@@ -247,6 +308,8 @@ function Salas({ salas, listaPcs, cargando, error, recargar, setPcActual }) {
               esPersonal={false}
               onCancelar={cancelarPropia}
               cancelandoId={cancelandoId}
+              onConfirmar={confirmarPropia}
+              confirmandoLlegadaId={confirmandoLlegadaId}
             />
           )}
         </div>

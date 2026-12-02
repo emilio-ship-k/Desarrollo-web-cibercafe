@@ -3,13 +3,12 @@ import Sesion from '../models/Sesion.js';
 import Computador from '../models/Computador.js';
 import Cliente from '../models/Cliente.js';
 import Reserva from '../models/Reserva.js';
-import Tarifa from '../models/Tarifa.js';
 import Incidencia from '../models/Incidencia.js';
 import { buscarReservaEnConflicto } from '../utils/disponibilidad.js';
 import { registrarHistorial } from '../utils/historial.js';
+import { abrirSesion } from '../utils/sesiones.js';
 
 const ESTADOS_SESION = ['activa', 'finalizada'];
-const MOTIVO_EN_USO = 'Sesión en curso';
 const MOTIVO_OPERATIVO = 'Equipo libre y operativo';
 const ZONA_HORARIA = 'America/Santiago';
 
@@ -30,6 +29,7 @@ function parsearFecha(valor) {
     return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
+// POST /api/sesiones  (operador y administrador)
 // Inicia una sesión de uso. "minutos" es el tiempo previsto.
 export async function iniciarSesion(req, res) {
     try {
@@ -37,7 +37,7 @@ export async function iniciarSesion(req, res) {
         const clienteId = req.body.cliente;
         const minutos = req.body.minutos;
 
-        // Validar los datos
+        // 1. Validar los datos
         if (!computadorId || !clienteId || minutos === undefined) {
             return res.status(400).json({ mensaje: 'El computador, el cliente y los minutos previstos son obligatorios' });
         }
@@ -48,7 +48,7 @@ export async function iniciarSesion(req, res) {
             return res.status(400).json({ mensaje: 'Los minutos previstos deben ser un número entero mayor a 0' });
         }
 
-        // Revisar que el PC se pueda usar
+        // 2. Revisar que el PC se pueda usar
         const computador = await Computador.findById(computadorId);
         if (!computador) {
             return res.status(404).json({ mensaje: 'Computador no encontrado' });
@@ -71,7 +71,7 @@ export async function iniciarSesion(req, res) {
         const ahora = new Date();
         const finPrevisto = new Date(ahora.getTime() + minutos * 60000);
 
-        // Si el cliente tiene una reserva suya sobre este PC en ese horario, la sesión se vincula a ella
+        // 3. Si el cliente tiene una reserva suya sobre este PC en ese horario, la sesión se vincula a ella
         const reservaPropia = await Reserva.findOne({
             computador: computador._id,
             cliente: cliente._id,
@@ -83,7 +83,7 @@ export async function iniciarSesion(req, res) {
         let idReservaPropia = null;
         if (reservaPropia) idReservaPropia = reservaPropia._id;
 
-        // El tiempo previsto no puede chocar con la reserva de otro cliente
+        // 4. El tiempo previsto no puede chocar con la reserva de otro cliente
         const conflicto = await buscarReservaEnConflicto(computador._id, ahora, finPrevisto, idReservaPropia);
         if (conflicto) {
             return res.status(409).json({
@@ -91,66 +91,28 @@ export async function iniciarSesion(req, res) {
             });
         }
 
-        // Precio por hora vigente para este tipo de puesto (queda guardado en la sesión)
-        const tarifa = await Tarifa.findOne({ tipoPuesto: computador.tipoPuesto, activa: true });
-        if (!tarifa) {
-            return res.status(409).json({ mensaje: 'No hay una tarifa vigente para este tipo de puesto' });
-        }
-
-        // Marcar el PC como "En_uso" en un solo paso.
-        const ocupado = await Computador.findOneAndUpdate(
-            { _id: computador._id, activo: { $ne: false }, estado: { $nin: ['En_uso', 'Fuera_de_servicio'] } },
-            { estado: 'En_uso', motivo: MOTIVO_EN_USO },
-            { new: true }
-        );
-        if (!ocupado) {
-            return res.status(409).json({ mensaje: `El computador ${computador.codigo} ya no está disponible` });
-        }
-
-        // Crear la sesión
-        let sesion;
-        try {
-            sesion = await Sesion.create({
-                cliente: cliente._id,
-                computador: computador._id,
-                operador: req.usuario.id,
-                reserva: idReservaPropia,
-                inicio: ahora,
-                finPrevisto,
-                precioPorHora: tarifa.precioPorHora,
-            });
-        } catch (error) {
-            // Si no se pudo crear la sesión, el PC vuelve al estado en que estaba
-            await Computador.findByIdAndUpdate(computador._id, {
-                estado: computador.estado,
-                motivo: computador.motivo,
-            });
-            throw error;
-        }
-
-        // Dejarlo en el historial
-        await registrarHistorial({
-            entidad: 'Sesion',
-            entidadId: sesion._id,
-            accion: 'iniciar',
-            usuario: req.usuario.id,
+        // 5. Ocupar el PC y crear la sesión (también deja el historial)
+        const resultado = await abrirSesion({
+            computador,
+            cliente,
+            reservaId: idReservaPropia,
+            inicio: ahora,
+            finPrevisto,
+            usuarioId: req.usuario.id,
             detalle: `${computador.codigo}: ${cliente.nombre}, ${minutos} min previstos`,
         });
-        await registrarHistorial({
-            entidad: 'Computador',
-            entidadId: computador._id,
-            accion: 'cambiar_estado',
-            usuario: req.usuario.id,
-            detalle: `${computador.codigo}: ${computador.estado} -> En_uso (sesión iniciada)`,
-        });
+        if (!resultado.sesion) {
+            return res.status(resultado.status).json({ mensaje: resultado.mensaje });
+        }
 
-        res.status(201).json({ sesion });
+        res.status(201).json({ sesion: resultado.sesion });
     } catch (error) {
         console.error('Error al iniciar sesión de uso:', error.message);
         res.status(500).json({ mensaje: 'No se pudo iniciar la sesión' });
     }
 }
 
+// PUT /api/sesiones/:id/extender  (operador y administrador)
 // Agrega minutos al tiempo previsto de una sesión activa.
 export async function extenderSesion(req, res) {
     try {
@@ -204,6 +166,7 @@ export async function extenderSesion(req, res) {
     }
 }
 
+// PUT /api/sesiones/:id/finalizar  (operador y administrador)
 // Calcula duración y monto, y deja el PC disponible (o fuera de servicio si hay una falla abierta).
 export async function finalizarSesion(req, res) {
     try {
@@ -220,6 +183,7 @@ export async function finalizarSesion(req, res) {
             return res.status(409).json({ mensaje: 'Esta sesión ya fue finalizada' });
         }
 
+        // 1. Calcular el cobro.
         // Se cobra por minuto; un minuto empezado cuenta completo y el mínimo es 1 minuto.
         const fin = new Date();
         const minutosUsados = (fin - sesion.inicio) / 60000;
@@ -233,12 +197,12 @@ export async function finalizarSesion(req, res) {
         sesion.estado = 'finalizada';
         await sesion.save();
 
-        // Si la sesión salió de una reserva, esa reserva queda completada
+        // 2. Si la sesión salió de una reserva, esa reserva queda completada
         if (sesion.reserva) {
             await Reserva.findByIdAndUpdate(sesion.reserva, { estado: 'completada' });
         }
 
-        // Liberar el PC: vuelve a Disponible, salvo que tenga una incidencia abierta
+        // 3. Liberar el PC: vuelve a Disponible, salvo que tenga una incidencia abierta
         const computador = await Computador.findById(sesion.computador);
         let codigo = '';
         let estadoComputador = null;
@@ -267,7 +231,7 @@ export async function finalizarSesion(req, res) {
             });
         }
 
-        // Dejar la sesión en el historial
+        // 4. Dejar la sesión en el historial
         await registrarHistorial({
             entidad: 'Sesion',
             entidadId: sesion._id,
@@ -283,7 +247,9 @@ export async function finalizarSesion(req, res) {
     }
 }
 
+// GET /api/sesiones
 // El cliente ve solo las suyas; operador y administrador ven todas.
+// Filtros opcionales: estado, computador, cliente, desde, hasta.
 export async function listarSesiones(req, res) {
     try {
         const { estado, computador, cliente, desde, hasta } = req.query;
@@ -294,7 +260,7 @@ export async function listarSesiones(req, res) {
             if (!propio) {
                 return res.json({ sesiones: [] });
             }
-            filtro.cliente = propio._id;
+            filtro.cliente = propio._id; // cualquier ?cliente= enviado se ignora
         } else if (cliente) {
             if (!mongoose.isValidObjectId(cliente)) {
                 return res.status(400).json({ mensaje: 'El identificador del cliente no es válido' });

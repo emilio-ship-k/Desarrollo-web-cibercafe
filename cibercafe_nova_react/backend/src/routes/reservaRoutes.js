@@ -4,6 +4,7 @@ import {
     crearReserva,
     listarReservas,
     cancelarReserva,
+    confirmarLlegada,
 } from '../controllers/reservaController.js';
 import { autenticar } from '../middleware/auth.js';
 
@@ -16,5 +17,7 @@ router.get('/disponibilidad', consultarDisponibilidad);
 router.get('/', listarReservas);
 router.post('/', crearReserva);
 router.put('/:id/cancelar', cancelarReserva);
+// Confirmar la llegada (5 min antes a 5 min después del inicio): empieza la sesión de uso
+router.put('/:id/confirmar', confirmarLlegada);
 
 export default router;
