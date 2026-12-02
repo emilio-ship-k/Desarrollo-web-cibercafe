@@ -96,7 +96,7 @@ Desarrollo-web-cibercafe/
  
 ### Estructura de Módulos (Componentes Principales)
  
-* **Login y Registro (AuthContext.jsx):** Inicio de sesión real contra la API. La sesión se recupera al recargar y el botón "Salir" la cierra también en el servidor (el token anterior deja de servir).
+* **Login y Registro (AuthContext.jsx):** Inicio de sesión real contra la API. La sesión se recupera al recargar y el botón "Salir" la cierra también en el servidor (el token anterior deja de servir). Los campos de contraseña tienen un botón (ojo) para mostrarla u ocultarla (CampoPassword.jsx).
 * **Home.jsx (Inicio):** Muestra solo los módulos que corresponden al rol de quien inició sesión.
 * **Salas.jsx (Inventario Visual):** El cliente reserva un puesto para sí mismo y ve sus reservas abajo. Al hacer clic en un PC ocupado (rojo) o reservado (amarillo) se muestra hasta qué hora está tomado y se propone reservar desde esa hora.
 * **AvisoConfirmacion.jsx (Nuevo):** Cuando la reserva del cliente está por empezar (desde 5 minutos antes hasta 5 minutos después), le pide confirmar su llegada. Al confirmar empieza la sesión y el PC pasa a En uso; si no confirma, la reserva se cancela sola y queda en el historial.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoImg from '../images/logo.png';
+import CampoPassword from './CampoPassword';
 import { useAuth } from '../context/authContexto';
 
 function Navbar() {
@@ -204,19 +205,15 @@ function Navbar() {
                 />
               </div>
 
-              <div className="input-wrapper">
-                <i className="fa-solid fa-lock" aria-hidden="true"></i>
-                <label htmlFor="login-password" className="visually-hidden">Contraseña</label>
-                <input
-                  id="login-password"
-                  type="password"
-                  name="password"
-                  placeholder="Contraseña"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
+              <CampoPassword
+                id="login-password"
+                name="password"
+                etiqueta="Contraseña"
+                placeholder="Contraseña"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
 
               <div className="button">
                 <button type="submit" disabled={ingresando}>

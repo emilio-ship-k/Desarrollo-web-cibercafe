@@ -132,6 +132,47 @@ body {
     transition: 0.3s ease-in;
 }
 
+/* Campo de contraseña con botón para mostrarla (CampoPassword.jsx) */
+.input-wrapper input.campo-con-boton {
+    padding-right: 52px; /* espacio para el botón del ojo */
+}
+
+/* Se escribe ".input-wrapper .boton-ver-password" para ganarle al estilo de ".login_1 button" del popup */
+.input-wrapper .boton-ver-password {
+    position: absolute;
+    right: 6px;
+    top: 5px;
+    width: 38px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    padding: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.input-wrapper .boton-ver-password:hover {
+    background-color: #eef7f7;
+    transform: none;
+}
+
+.boton-ver-password:focus-visible {
+    outline: 3px solid rgb(42, 182, 175);
+    outline-offset: 1px;
+}
+
+/* El ojo no usa la posición ni el efecto de los íconos de la izquierda */
+.input-wrapper .boton-ver-password i,
+.input-wrapper:focus-within .boton-ver-password i {
+    position: static;
+    transform: none;
+    font-size: 18px;
+    color: #555555;
+}
+
 /* Tamaño de los términos */
 .terminos {
     display: flex;
@@ -328,7 +369,6 @@ footer {
     }
 }
 
-/* Entre 1200 y 1399 px el menú del administrador (8 links) no cabe con los espacios normales: se achican los espacios y la letra para que el botón Salir siempre quede visible */
 @media (min-width: 1200px) and (max-width: 1399.98px) {
     .encab {
         gap: 14px;
@@ -338,7 +378,6 @@ footer {
     }
 }
 
-/* Foco visible al navegar con el teclado (Tab) en links y botones.*/
 a:focus-visible,
 button:focus-visible,
 .nav-link:focus-visible,

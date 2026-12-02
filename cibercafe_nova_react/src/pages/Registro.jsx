@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContexto';
+import CampoPassword from '../components/CampoPassword';
 import '../css/Registro.css';
 
 const LARGO_MIN_PASSWORD = 8;
@@ -82,31 +83,23 @@ function Registro() {
             />
           </div>
 
-          <div className="input-wrapper">
-            <i className="fa-solid fa-lock" aria-hidden="true"></i>
-            <label htmlFor="registro-password" className="visually-hidden">Contraseña</label>
-            <input
-              id="registro-password"
-              type="password"
-              placeholder={`Contraseña (mínimo ${LARGO_MIN_PASSWORD} caracteres)`}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
+          <CampoPassword
+            id="registro-password"
+            etiqueta="Contraseña"
+            placeholder={`Contraseña (mínimo ${LARGO_MIN_PASSWORD} caracteres)`}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
 
-          <div className="input-wrapper">
-            <i className="fa-solid fa-lock" aria-hidden="true"></i>
-            <label htmlFor="registro-confirmacion" className="visually-hidden">Repetir contraseña</label>
-            <input
-              id="registro-confirmacion"
-              type="password"
-              placeholder="Repite la contraseña"
-              value={confirmacion}
-              onChange={(e) => setConfirmacion(e.target.value)}
-              required
-            />
-          </div>
+          <CampoPassword
+            id="registro-confirmacion"
+            etiqueta="Repetir contraseña"
+            placeholder="Repite la contraseña"
+            autoComplete="new-password"
+            value={confirmacion}
+            onChange={(e) => setConfirmacion(e.target.value)}
+          />
 
           <div className="terminos">
             <label htmlFor="terminosRegistro">Acepto los términos y condiciones</label>
