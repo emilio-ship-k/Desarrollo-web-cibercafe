@@ -1,35 +1,42 @@
 #  Cibercafé Nova -- Desarrollo Web - Sección 4
-
+ 
 Este proyecto consiste en el maquetado estructural de un sistema web para la administración y control operativo de "Cibercafé Nova". El objetivo es proporcionar una interfaz que simule la gestión de disponibilidad de equipos, reservas de clientes e incidencias técnicas.  
-
+ 
 ![cibercafe_nova, logo del cibercafe](pagina_web/images/logo.png)
-
+ 
 ### Equipo
-
+ 
 -> Sebastián Quezada  
 -> Emilio Bueno  
 -> Jonathan Nuñez  
-
+ 
 ### Links referidos a las paginas
-
+ 
 Links de las direcciones de las ip elástica:  
 http://100.61.52.146/  
 o  
 http://50.19.1.95/  
+
+### Links del Hito 3
+ 
+Aplicación publicada (HTTPS):  
+https://50-19-1-95.sslip.io  
+o  
+https://100-61-52-146.sslip.io  
   
 Link de la presentación (PPT):  
 https://docs.google.com/presentation/d/1D7EpK1aJ9JGm6b6xIpXODZSz1Ec0XQ5V7QwzEllwjDA/edit?slide=id.p#slide=id.p  
-
+ 
 Link github:
 https://github.com/emilio-ship-k/Desarrollo-web-cibercafe.git
-
+ 
 ## Estado Hito 1:
-
+ 
 Boceto de página web en formato visual, hecha en HTML y CSS estático.  
 Todavia no se utilizara javascript.  
-
+ 
 ### Estructura de Páginas
-
+ 
 El sistema está compuesto por cuatro vistas principales interconectadas:  
   
 index.html (Inicio): Landing page del cibercafé. Incluye información de los servicios y un popup nativo de inicio de sesión administrativo utilizando el atributo HTML popover.  
@@ -42,9 +49,9 @@ detalles.html (Ficha Técnica): Vista individual de un equipo. Organiza las espe
   
 ## Estado Hito 2: Prototipo Interactivo en React
 Migración completa de la maqueta estática HTML/CSS a React.js (usando Vite). Se implementaron validaciones de formularios y renderizado dinámico mediante métodos de JavaScript.
-
+ 
 ### Estructura de Módulos (Componentes Principales)
-
+ 
 * **Home.jsx (Inicio):** Landing page del cibercafé, con tarjetas de acceso a los módulos operativos y popup interactivo de inicio de sesión y registro.
 * **Panel.jsx (Dashboard):** Módulo operativo que consolida la disponibilidad del local. Utiliza tablas para estructurar las sesiones activas, los horarios de las próximas reservas y una lista de incidencias técnicas.
 * **Salas.jsx (Inventario Visual):** Mapa interactivo de los 30 computadores distribuidos por zonas. Emplea listas para categorizar visualmente el estado de cada PC (disponible, en uso, reservado, fuera de servicio), además cuenta con un buscador para filtrar los PC (por sala y estado).
@@ -52,3 +59,79 @@ Migración completa de la maqueta estática HTML/CSS a React.js (usando Vite). S
 * **Sesiones.jsx (Nuevo Módulo):** Control de turnos y caja. Permite iniciar equipos disponibles, sumar bloques de tiempo y generar recibos de cobro dinámicos calculados matemáticamente.
 * **Reservas.jsx (Nuevo Módulo):** Sistema de agendamiento preventivo con validación para impedir solapamientos u horas de término erróneas.
 * **Incidencias.jsx (Nuevo Módulo):** Registro de soporte técnico. Excluye del listado a los equipos que ya están averiados y cambia el estado del PC a "Fuera de servicio" al reportar un fallo, además de volver a marcarlo como disponible una vez reparado.
+## Estado Hito 3: API propia, MongoDB y despliegue
+El frontend en React se conecta ahora a una API propia en Node.js + Express que guarda los datos en MongoDB Atlas (Mongoose). Se agregó inicio de sesión real con tres roles (cliente, operador y administrador), reglas de negocio validadas en el servidor, administración del local, historial de cambios y despliegue por HTTPS en AWS EC2.
+ 
+## Hito 3
+
+Registro de pruebas: [docs/PRUEBAS.md](docs/PRUEBAS.md)
+ 
+### Estructura de Carpetas
+ 
+```
+Desarrollo-web-cibercafe/
+├── pagina_web/                  ← Hito 1 (HTML y CSS estático)
+├── cibercafe_nova_react/        ← Frontend React (Hito 2 y 3)
+│   ├── src/
+│   │   ├── pages/               ← una página por pantalla
+│   │   ├── components/          ← tablas, navbar, modal de reserva, aviso de confirmación...
+│   │   ├── servicios/           ← funciones que llaman a la API
+│   │   ├── context/             ← sesión del usuario (AuthContext)
+│   │   └── api.js               ← fetch con token y manejo de errores
+│   └── backend/                 ← API (Hito 3)
+│       ├── .env.example         ← plantilla de variables de entorno
+│       └── src/
+│           ├── models/          ← esquemas de Mongoose
+│           ├── controllers/     ← lógica de cada ruta
+│           ├── routes/          ← rutas de Express
+│           ├── middleware/      ← autenticación, roles, validación y errores
+│           ├── utils/           ← disponibilidad, sesiones, confirmaciones, historial, seguridad
+│           ├── seed/            ← datos iniciales y cuentas de prueba
+│           ├── app.js
+│           └── server.js
+└── pruebas/
+    ├── PRUEBAS.md               ← registro de pruebas con resultados
+    └── pruebas/                 ← colección de Postman y evidencia
+```
+ 
+### Estructura de Módulos (Componentes Principales)
+ 
+* **Login y Registro (AuthContext.jsx):** Inicio de sesión real contra la API. La sesión se recupera al recargar y el botón "Salir" la cierra también en el servidor (el token anterior deja de servir).
+* **Home.jsx (Inicio):** Muestra solo los módulos que corresponden al rol de quien inició sesión.
+* **Salas.jsx (Inventario Visual):** El cliente reserva un puesto para sí mismo y ve sus reservas abajo. Al hacer clic en un PC ocupado (rojo) o reservado (amarillo) se muestra hasta qué hora está tomado y se propone reservar desde esa hora.
+* **AvisoConfirmacion.jsx (Nuevo):** Cuando la reserva del cliente está por empezar (desde 5 minutos antes hasta 5 minutos después), le pide confirmar su llegada. Al confirmar empieza la sesión y el PC pasa a En uso; si no confirma, la reserva se cancela sola y queda en el historial.
+* **MiActividad.jsx (Nuevo Módulo, cliente):** Sus próximas reservas, el historial de reservas y sus sesiones, separadas en pestañas.
+* **Reservas.jsx:** El operador y el administrador agendan para cualquier cliente, ven todas las reservas y pueden confirmar la llegada por el cliente.
+* **Sesiones.jsx:** Iniciar, extender y cobrar sesiones. El cobro es por minuto según la tarifa del tipo de puesto.
+* **Incidencias.jsx:** Reportar fallas y marcarlas como resueltas, guardado en la base de datos.
+* **Administracion.jsx (Nuevo Módulo, administrador):** Pestañas para crear, editar y dar de baja equipos, salas, tarifas y cuentas de usuario.
+* **Historial.jsx (Nuevo Módulo, administrador):** Resumen de uso, ingresos simulados e incidencias por periodo, y la bitácora de cambios (quién hizo qué y cuándo).
+### Estructura del Backend
+ 
+* **models/:** Esquemas de Mongoose (Usuario, Cliente, Sala, Computador, Tarifa, Reserva, Sesion, Incidencia, Historial).
+* **controllers/ y routes/:** Lógica y rutas de la API (todas empiezan con `/api` y responden JSON).
+* **middleware/:** Revisa el token, el rol, los tipos de datos recibidos y responde los errores en JSON.
+* **utils/:** Disponibilidad de PCs, apertura de sesiones, confirmación y cancelación automática de reservas, historial y seguridad.
+* **seed/:** Datos iniciales (3 salas, 30 computadores y 3 tarifas) y cuentas de prueba.
+
+### Cuentas de prueba
+ 
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | COMPLETAR | Se entrega por separado |
+| Operador | COMPLETAR | Se entrega por separado |
+| Cliente | COMPLETAR | Se entrega por separado |
+ 
+### Decisiones técnicas
+ 
+* **Sala y tipo de puesto son independientes.** La sala es el lugar físico; el tipo de puesto (general, gaming, grupos) define la tarifa.
+* **Una tarifa por tipo de puesto.** El precio se guarda en cada sesión, así un cambio de tarifa no altera cobros pasados.
+* **Estados calculados.** "Reservado" y "vencida" no se guardan: se calculan en cada consulta para que nunca queden desactualizados.
+* **Confirmación de llegada.** Plazo de 5 minutos antes a 5 minutos después del inicio. El servidor revisa cada minuto y cancela las no confirmadas; si el PC seguía ocupado por la sesión anterior, se espera a que quede libre.
+* **Sin choques de horario.** No se puede reservar en horarios pasados ni sobre otra reserva o sesión del mismo PC.
+* **Seguridad.** Contraseñas con bcrypt (nunca se devuelven), sesión con JWT, logout que invalida el token en el servidor, permisos revisados en el backend (401 sin sesión, 403 sin permiso) y bloqueo de 15 minutos tras 4 intentos fallidos.
+
+### Pruebas
+ 
+El registro está en [docs/PRUEBAS.md](docs/PRUEBAS.md), con precondición, resultado esperado, obtenido, evidencia y versión de cada caso: CRUD, entradas inválidas, acceso restringido, sesión, persistencia tras reiniciar Express y confirmación de llegada. La colección de Postman está en `docs/pruebas/`. Último resultado: **227 de 227 verificaciones aprobadas** sobre la versión publicada `5f3dc1a`.
+ 
