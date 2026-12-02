@@ -59,6 +59,7 @@ Migración completa de la maqueta estática HTML/CSS a React.js (usando Vite). S
 * **Sesiones.jsx (Nuevo Módulo):** Control de turnos y caja. Permite iniciar equipos disponibles, sumar bloques de tiempo y generar recibos de cobro dinámicos calculados matemáticamente.
 * **Reservas.jsx (Nuevo Módulo):** Sistema de agendamiento preventivo con validación para impedir solapamientos u horas de término erróneas.
 * **Incidencias.jsx (Nuevo Módulo):** Registro de soporte técnico. Excluye del listado a los equipos que ya están averiados y cambia el estado del PC a "Fuera de servicio" al reportar un fallo, además de volver a marcarlo como disponible una vez reparado.
+
 ## Estado Hito 3: API propia, MongoDB y despliegue
 El frontend en React se conecta ahora a una API propia en Node.js + Express que guarda los datos en MongoDB Atlas (Mongoose). Se agregó inicio de sesión real con tres roles (cliente, operador y administrador), reglas de negocio validadas en el servidor, administración del local, historial de cambios y despliegue por HTTPS en AWS EC2.
  
@@ -114,16 +115,39 @@ Desarrollo-web-cibercafe/
 * **utils/:** Disponibilidad de PCs, apertura de sesiones, confirmación y cancelación automática de reservas, historial y seguridad.
 * **seed/:** Datos iniciales (3 salas, 30 computadores y 3 tarifas) y cuentas de prueba.
 
+### Instalación y arranque (desde una copia limpia)
+
+Requisitos: Node.js 20 o superior y una base de MongoDB (por ejemplo, MongoDB Atlas con tu IP permitida en *Network Access*).
+
+**1. Backend**
+```bash
+cd cibercafe_nova_react/backend
+npm install
+cp .env.example .env        # en Windows: copy .env.example .env
+```
+Completa el `.env` siguiendo los comentarios de `.env.example`: `PORT`, `MONGODB_URI` (terminando en `/cibercafe_nova`), `CORS_ORIGIN` (`http://localhost:5173`, sin `/` al final), `JWT_SECRET`, `JWT_EXPIRES_IN` y las cuentas `ADMIN_*`, `OPERADOR_*` y `CLIENTE_*`.
+```bash
+npm run seed             # salas, computadores y tarifas
+npm run seed:usuarios    # cuentas de prueba del .env
+npm run dev              # API en http://localhost:3000
+```
+Para comprobar que funciona: http://localhost:3000/api/health debe responder `{"ok":true,...}`.
+
+**2. Frontend** (en otra terminal)
+```bash
+cd cibercafe_nova_react
+npm install
+npm run dev              # http://localhost:5173
+```
+En desarrollo, Vite envía `/api` al backend en el puerto 3000 (`vite.config.js`).
+
 ### Cuentas de prueba
- 
-| Rol | Correo | Contraseña |
-|---|---|---|
-| Administrador | COMPLETAR | Se entrega por separado |
-| Operador | COMPLETAR | Se entrega por separado |
-| Cliente | COMPLETAR | Se entrega por separado |
+
+Las crea `npm run seed:usuarios` con los datos del `.env` (una cuenta de administrador, una de operador y una de cliente). Los correos y contraseñas de la aplicación publicada se entregan junto con la entrega, para no publicarlos en el repositorio. También se puede crear una cuenta de cliente nueva con el botón **Registrarse**.
  
 ### Decisiones técnicas
  
+* **Entidad principal: Computador.** Tiene CRUD completo; eliminar es una baja lógica (`activo: false`) para no perder sus reservas, sesiones e historial.
 * **Sala y tipo de puesto son independientes.** La sala es el lugar físico; el tipo de puesto (general, gaming, grupos) define la tarifa.
 * **Una tarifa por tipo de puesto.** El precio se guarda en cada sesión, así un cambio de tarifa no altera cobros pasados.
 * **Estados calculados.** "Reservado" y "vencida" no se guardan: se calculan en cada consulta para que nunca queden desactualizados.
@@ -131,7 +155,10 @@ Desarrollo-web-cibercafe/
 * **Sin choques de horario.** No se puede reservar en horarios pasados ni sobre otra reserva o sesión del mismo PC.
 * **Seguridad.** Contraseñas con bcrypt (nunca se devuelven), sesión con JWT, logout que invalida el token en el servidor, permisos revisados en el backend (401 sin sesión, 403 sin permiso) y bloqueo de 15 minutos tras 4 intentos fallidos.
 
+### Despliegue
+
+La instancia EC2 (Ubuntu, IP elástica) usa Nginx para servir el frontend compilado y reenviar `/api/` a Express, HTTPS con Let's Encrypt (certbot) sobre el dominio sslip.io, y PM2 para mantener la API corriendo (con `pm2 startup` arranca sola si la instancia se reinicia). El `.env` de producción existe solo en el servidor. Para publicar una versión nueva se ejecuta `~/deploy.sh` en el servidor.
+
 ### Pruebas
  
-El registro está en [docs/PRUEBAS.md](docs/PRUEBAS.md), con precondición, resultado esperado, obtenido, evidencia y versión de cada caso: CRUD, entradas inválidas, acceso restringido, sesión, persistencia tras reiniciar Express y confirmación de llegada. La colección de Postman está en `docs/pruebas/`. Último resultado: **227 de 227 verificaciones aprobadas** sobre la versión publicada `5f3dc1a`.
- 
+El registro está en [docs/PRUEBAS.md](docs/PRUEBAS.md), con precondición, resultado esperado, obtenido, evidencia y versión de cada caso: CRUD, entradas inválidas, acceso restringido, sesión, persistencia tras reiniciar Express y confirmación de llegada. La colección de Postman está en `docs/pruebas/`. Último resultado: **227 de 227 verificaciones aprobadas** sobre la versión publicada `5f3dc1a`. Después de ese commit solo hubo cambios visuales en el frontend (botón para mostrar la contraseña, Panel en celular y formulario de reserva con el celular acostado) y documentación, sin cambios en la API. El commit entregado se declara en el formulario de entrega.

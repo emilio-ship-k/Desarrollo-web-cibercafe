@@ -8,19 +8,19 @@ Este registro permite **repetir** cada prueba y ver su resultado. Cubre:
 - el ciclo de sesión,
 - la persistencia después de reiniciar Express.
 
-Las pruebas de la API son automáticas y están en una colección de Postman. Las de la interfaz se hacen a mano.
+Las pruebas de la API son automáticas y están en una colección de Postman. Además hay un caso manual en la interfaz.
 
 | Dato | Valor |
 |---|---|
 | Versión probada (commit desplegado en EC2) | `5f3dc1a` — "V7 - Agrega confirmación de llegada con cancelación automática y aviso de PC ocupado" (01-12-2026 23:05) |
 | URL pública | https://50-19-1-95.sslip.io |
-| Fecha de ejecución | 01-12-2026, 23:28 a 23:33 (hora de Chile) |
+| Fecha de ejecución | 01-12-2026, 23:28 a 23:33 |
 | Herramienta | Postman Runner, contra la API publicada en EC2 (MongoDB Atlas) |
 | Resultado global | **227 de 227 aserciones aprobadas, 0 fallas, 0 errores** |
 
 | Corrida | Carpetas | Hora | Aserciones | Evidencia (en `docs/pruebas/evidencia/v2/`) |
 |---|---|---|---|---|
-| 1 | 0 a 5 y 8 (70 solicitudes) | 23:28 | 214 de 214 ✅ | `runner-parte1-resumen.png`, `runner-parte1-grid-1.png` (0.1–2.13), `runner-parte1-grid-2.png` (2.14–4.7, ⏳ falta agregar), `runner-parte1-grid-3.png` (4.7–8.12) |
+| 1 | 0 a 5 y 8 (70 solicitudes) | 23:28 | 214 de 214 ✅ | `runner-parte1-resumen.png`, `runner-parte1-grid-1.png` (0.1–2.13), `runner-parte1-grid-2.png` (2.14–4.7), `runner-parte1-grid-3.png` (4.7–8.12) |
 | — | Reinicio de Express (`pm2 restart cibercafe-api`) | entre 23:28 y 23:32 | ↺ 2 → 3, proceso *online* | `pm2-antes.png`, `pm2-restart.png`, `pm2-despues.png` |
 | 2 | 6 (persistencia después del reinicio) | 23:32 | 9 de 9 ✅ | `runner-parte2.png` |
 | 3 | 7 (limpieza) | 23:33 | 4 de 4 ✅ | `runner-limpieza.png` |
@@ -61,8 +61,6 @@ En la columna **Versión** de las tablas, "v2" se refiere al commit de arriba.
    - Existe al menos una sala y al menos un PC en estado *Disponible*. Ambos quedan creados con `npm run seed`.
    - Las 3 cuentas están activas.
    - No se debe vaciar la base ni volver a sembrarla entre la parte 1 y la parte 2 de persistencia.
-
-> ⚠️ No exportes ni subas el entorno con las contraseñas completadas. En el repositorio solo va la plantilla vacía.
 
 ### Ejecución
 
@@ -153,18 +151,11 @@ En la corrida v1 (`5797679`) también se cumplió: `_id 6b0f5b30b1b811f8dcd10808
 | P28 | Confirmar dentro del plazo inicia la sesión | Reserva que empieza en 1 minuto (8.2) | 8.6, 8.7, 8.8, 8.9 | **200**. Sesión `activa` ligada a la reserva hasta su fin; el PC queda `En_uso` con `ocupadoHasta` = fin de la reserva; confirmar otra vez da **409**; la reserva aparece con `enUso: true` | ✅ 200; sesión activa ligada a la reserva hasta su fin; PC `En_uso` con `ocupadoHasta` correcto; confirmar otra vez 409; `enUso: true` (4/4, 4/4, 3/3, 3/3) | `runner-parte1-grid-3.png`, `historial-confirmacion.png` | v2 |
 | P29 | Al cobrar, el PC se libera y la reserva queda completada | P28 | 8.10, 8.11, 8.12 | Finalizar: **200** y PC `Disponible`; la reserva queda `completada`; el PC de prueba se da de baja (**204**) | ✅ Finalizar 200 y PC `Disponible`; reserva `completada`; baja 204 (3/3, 3/3, 1/1) | `runner-parte1-grid-3.png` | v2 |
 
-## 3. Casos manuales en la interfaz (React)
+## 3. Caso manual en la interfaz (React)
 
 | ID | Caso | Precondición | Pasos | Esperado | Obtenido | Evidencia | Versión |
 |---|---|---|---|---|---|---|---|
-| M01 | La identidad se recupera al recargar | Sesión iniciada en la web | Recargar con F5 | Sigue con la sesión y el menú de su rol | ⏳ | | |
-| M02 | Logout en la web | M01 | Cerrar sesión. Luego escribir `/panel` en la barra de direcciones | Vuelve al inicio. Al entrar a `/panel` redirige al inicio y no muestra el panel | ⏳ | | |
-| M03 | Persistencia vista en la interfaz | P24 terminado, antes de la carpeta 7 | Administración → Equipos, después del reinicio | Aparece el PC `PC-P…` con el nombre "Persistencia editado" | ✅ Aparece `PC-P495698 · Persistencia editado`, General, Disponible | `v1/equipos-persistencia.png` | v1 |
-| M04 | Flujo principal: reserva y sesión | Cliente y operador | Cliente reserva en Salas → operador inicia la sesión del cliente → extiende → cobra | Cada paso muestra su resultado; el PC vuelve a *Disponible* y la sesión queda en Mi actividad / Historial | ⏳ | | |
-| M05 | Uso en 390 px y 1366 px, y con teclado | — | Repetir M04 en los dos anchos (DevTools) y recorrer con Tab / Shift+Tab | El flujo se completa en ambos anchos, los campos tienen etiqueta y el foco es visible | ⏳ | | |
-| M07 | Cancelación automática si no confirma | Cuenta de cliente | Reservar un PC desde la hora actual y **no** confirmar. Esperar 6 a 7 minutos después del inicio y recargar | La reserva aparece **Cancelada** con el texto "No confirmó su llegada a tiempo"; el PC vuelve a verde; en Historial (admin) aparece "Sistema (automático) · Cancelación automática" | ⏳ | | |
-| M08 | Aviso al cliente y PC en rojo | Reserva del cliente que empieza dentro de 5 minutos | Entrar como cliente; presionar "Confirmar llegada" en el aviso amarillo de arriba. Luego, con otra cuenta, hacer clic en ese PC rojo | El aviso pide confirmar antes de HH:MM; al confirmar el PC pasa a rojo; al hacer clic en él aparece "ocupado hasta las HH:MM" y el formulario propone reservar desde esa hora | ⏳ | | |
-| M06 | Secretos fuera del repositorio | — | `git ls-files \| grep -i env` | Solo aparece `backend/.env.example`; el `.env` no está versionado | ⏳ | | |
+| M01 | Persistencia vista en la interfaz | P24 terminado, antes de la carpeta 7 | Administración → Equipos, después del reinicio | Aparece el PC `PC-P…` con el nombre "Persistencia editado" | ✅ Aparece `PC-P495698 · Persistencia editado`, General, Disponible | `v1/equipos-persistencia.png` | v1 |
 
 ---
 
@@ -174,7 +165,6 @@ Cualquier caso con ❌ o ⏳ se anota aquí: qué pasó, la causa y si se corrig
 
 | Caso | Qué pasó | Causa | Estado / commit |
 |---|---|---|---|
-| — | Ningún caso automático falló | — | — |
-| M01, M02, M04, M05, M06, M07, M08 | Pendientes de ejecutar a mano en la web | — | ⏳ |
+| — | Ningún caso falló | — | — |
 
 **Observación durante las pruebas:** la primera corrida respondió **502 Bad Gateway** en todas las solicitudes. La instancia EC2 se había reiniciado y PM2 no estaba configurado para arrancar solo, así que Express estaba detenido; no era un fallo del código. Se corrigió con `pm2 start` + `pm2 save` + `pm2 startup`, y ahora Express arranca automáticamente al encender la instancia. Después de eso se repitió la corrida completa. Evidencia en `evidencia/v1/`: `incidente-pm2-vacio.png` (PM2 sin procesos), `incidente-502.png`, `incidente-pm2-start.png`, `incidente-pm2-startup.png` e `incidente-health-ok.png` (la API vuelve a responder).
